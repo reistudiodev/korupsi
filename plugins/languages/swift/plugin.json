@@ -1,0 +1,10 @@
+{
+  "name": "language-swift",
+  "version": "0.1.0",
+  "description": "Swift syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      { "id": "swift", "label": "Swift", "extensions": ["swift"], "path": "grammars/swift.json" }
+    ]
+  }
+}

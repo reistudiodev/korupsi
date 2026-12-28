@@ -1,0 +1,5 @@
+<svg fill="#ffffff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><title>Korupsi</title>
+  <path fill="#ffffff" d="M66 40h104a32 32 0 0 1 32 32v40H34V72a32 32 0 0 1 32-32z"/>
+  <path fill="#ffffff" d="M34 144h168v40a32 32 0 0 1-32 32H66a32 32 0 0 1-32-32z"/>
+  <rect fill="#ffffff" x="66" y="112" width="168" height="32"/>
+</svg>

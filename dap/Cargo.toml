@@ -1,0 +1,16 @@
+[package]
+name = "korupsi-dap"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Debug Adapter Protocol client, launch configurations, pre-launch tasks and breakpoints. Shared by the Slint app (and later macOS)."
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

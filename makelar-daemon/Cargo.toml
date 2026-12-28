@@ -1,0 +1,31 @@
+[package]
+name = "makelar-daemon"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Headless background daemon, ACP server, local Web UI, JSONL RPC, and secret-redacted share exporter for Makelar Code."
+publish = false
+
+[lib]
+name = "makelar_daemon"
+path = "src/lib.rs"
+
+[[bin]]
+name = "makelar-daemon"
+path = "src/main.rs"
+
+[dependencies]
+agent-runtime = { path = "../agent-runtime" }
+# Makelar Code's API connection, for workflow runs while the app is closed.
+agent-backends = { path = "../agent-backends" }
+korupsi_plugin_sdk = { path = "../plugin-sdk" }
+korupsi-vault = { path = "../vault" }
+korupsi-phone = { path = "../phone" }
+serde.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+getrandom = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

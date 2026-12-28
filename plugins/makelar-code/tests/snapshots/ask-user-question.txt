@@ -1,0 +1,12 @@
+user <ask-user-question> images=0
+thought finished=true
+permission AskUserQuestion Expired suggestions=false
+assistant streaming=false Spaces
+notice error=false Done · 3.8s · 54.8k in / 221 out · $0.0037
+--
+running=false
+session=00000000-0000-4000-8000-000000000001
+model=claude-haiku-5-5
+mode=manual
+cost_known=true
+mcp_servers=23

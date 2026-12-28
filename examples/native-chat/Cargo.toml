@@ -1,0 +1,12 @@
+[package]
+name = "native-chat"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Example Korupsi plugin: the chat panel as a native (SwiftUI-drawn) UI."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+serde_json.workspace = true

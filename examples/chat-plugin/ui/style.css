@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #86868b;
+  --border: rgba(0, 0, 0, 0.1);
+  --bubble-in: #e9e9eb;
+  --bubble-out: #0a84ff;
+  --field: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1e;
+    --fg: #f5f5f7;
+    --muted: #98989d;
+    --border: rgba(255, 255, 255, 0.12);
+    --bubble-in: #3a3a3c;
+    --field: #2c2c2e;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  /* The editor injects --korupsi-* so the panel matches its window. */
+  background: var(--korupsi-bg, var(--bg));
+  color: var(--korupsi-fg, var(--fg));
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-user-select: none;
+}
+#log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.empty { margin: auto; color: var(--muted); }
+.msg {
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 14px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  -webkit-user-select: text;
+}
+.msg.out { align-self: flex-end; background: var(--bubble-out); color: #fff; }
+.msg.in { align-self: flex-start; background: var(--bubble-in); }
+#composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+#input {
+  flex: 1;
+  resize: none;
+  max-height: 120px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+#input:focus { border-color: var(--bubble-out); }
+#send {
+  padding: 4px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bubble-out);
+  color: #fff;
+  font: inherit;
+}
+#send:disabled { opacity: 0.4; }

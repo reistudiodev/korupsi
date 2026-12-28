@@ -1,0 +1,13 @@
+{
+  "id": "yaml-linepos-column",
+  "language": "typescript",
+  "kind": "nav-bugfix",
+  "prompt": "In this `yaml` library checkout, line/column positions after the first line report a column one less than they should. `npx vitest run` shows it. Find the cause and fix it without changing the tests.",
+  "repo": ".cache/bench-repos/yaml",
+  "source": "https://github.com/eemeli/yaml.git",
+  "commit": "528ef30d6ded4bd9f2c3521b670eb2b29d503c5c",
+  "patch": "bug.patch",
+  "setup": "npm ci --ignore-scripts --no-audit --no-fund",
+  "check": "git diff --quiet HEAD -- tests && npx vitest run --exclude tests/json-test-suite.ts --exclude tests/yaml-test-suite.ts",
+  "timeoutSecs": 900
+}

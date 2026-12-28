@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+    "rust-core",
+    "apps/desktop",
+    "plugin-host",
+    "plugin-client",
+    "git",
+    "dap",
+    "lsp",
+    "phone",
+    "vault",
+    "browser",
+    "isolation",
+    "isolation/net-bridge",
+    "plugin-sdk",
+    "agent-runtime",
+    "makelar-daemon",
+    "examples/chat-plugin",
+    "examples/native-chat",
+    "examples/editor-demo",
+    "plugins/makelar-code",
+    "plugins/korupsi-bot",
+    "agent-backends",
+    "antigravity",
+    "plugins/spreadsheet-reader",
+    "plugins/image-viewer",
+    "examples/stress-plugin",
+]
+# Third-party sources built by scripts (scripts/build-rtk.sh), not ours.
+exclude = [".cache"]
+
+[workspace.package]
+version = "0.1.1"
+license = "Apache-2.0"
+repository = "https://github.com/reistudiodev/korupsi"
+edition = "2021"
+
+[workspace.dependencies]
+ropey = "1.6"
+libc = "0.2"
+# Search: the same regex engine and directory walker ripgrep uses (and so
+# VS Code's search), including .gitignore handling.
+regex = "1.11"
+ignore = "0.4"
+# Grapheme clusters, so the caret never lands inside 🇮🇩, é, or a Hangul
+# syllable built from jamo.
+unicode-segmentation = "1.12"
+# Plugin manifests and the plugin wire protocol (JSON Lines / JSON-RPC).
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Integrated terminal: the VT parser, grid and PTY event loop from Alacritty.
+alacritty_terminal = { version = "0.26", default-features = false }
+# Line diffs (Source Control, plugin change review): histogram diff from
+# git, fast on multi-million-line files. Unified-diff output not needed.
+imara-diff = { version = "0.2", default-features = false }
+
+[profile.release]
+# Speed over build time: one codegen unit and whole-program ("fat") LTO
+# across the core and its dependencies. The default aarch64-apple-darwin
+# target already compiles for Apple M1 CPU features, so no target-cpu.
+# panic stays "unwind": the FFI catches panics (catch_unwind) instead of
+# letting them abort the editor.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+incremental = false
+# Smaller plugin-host and plugin binaries (less to load and page in).
+strip = "symbols"
+
+# Plugins ship as separate binaries in the user's plugin folder; keep the
+# example small. Not global: opt-level "z" would slow the editor core.
+[profile.release.package.chat-plugin]
+opt-level = "z"
+
+[profile.release.package.native-chat]
+opt-level = "z"

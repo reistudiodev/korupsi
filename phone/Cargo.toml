@@ -1,0 +1,19 @@
+[package]
+name = "korupsi-phone"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Lets a phone drive Claude Code and the shell on this computer over the local network. Shared by the Slint app (and later macOS)."
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha1 = "0.10"
+sha2 = "0.11"
+base64 = "0.22"
+getrandom = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

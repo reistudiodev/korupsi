@@ -1,0 +1,13 @@
+diff --git a/src/value/mod.rs b/src/value/mod.rs
+index 7c562f8..5713efe 100644
+--- a/src/value/mod.rs
++++ b/src/value/mod.rs
+@@ -786,7 +786,7 @@ impl Value {
+         pointer
+             .split('/')
+             .skip(1)
+-            .map(|x| x.replace("~1", "/").replace("~0", "~"))
++            .map(|x| x.replace("~0", "~"))
+             .try_fold(self, |target, token| match target {
+                 Value::Object(map) => map.get(&token),
+                 Value::Array(list) => parse_index(&token).and_then(|x| list.get(x)),

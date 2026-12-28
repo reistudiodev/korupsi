@@ -1,0 +1,56 @@
+{
+  "engine": "code",
+  "lineComments": ["//"],
+  "blockComments": [["/*", "*/"]],
+  "stringDelimiters": ["\"", "'"],
+  "annotationPrefix": "@",
+  "keywords": [
+    "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char",
+    "class", "const", "continue", "default", "do", "double", "else", "enum",
+    "extends", "false", "final", "finally", "float", "for", "goto", "if",
+    "implements", "import", "instanceof", "int", "interface", "long", "native",
+    "new", "non-sealed", "null", "package", "permits", "private", "protected",
+    "public", "record", "return", "sealed", "short", "static", "strictfp",
+    "super", "switch", "synchronized", "this", "throw", "throws", "transient",
+    "true", "try", "var", "void", "volatile", "while", "yield"
+  ],
+  "types": [
+    "String", "StringBuilder", "StringBuffer", "CharSequence",
+    "Object", "Class", "ClassLoader", "System", "Runtime", "Thread", "ThreadLocal",
+    "Runnable", "Comparable", "Cloneable",
+    "Boolean", "Byte", "Character", "Short", "Integer", "Long", "Float", "Double", "Number", "Void",
+    "Math", "BigDecimal", "BigInteger",
+    "Collection", "List", "ArrayList", "LinkedList", "Set", "HashSet", "TreeSet", "LinkedHashSet",
+    "Map", "HashMap", "TreeMap", "LinkedHashMap", "Queue", "Deque", "ArrayDeque", "PriorityQueue",
+    "Arrays", "Collections", "Iterator", "Iterable", "Enumeration",
+    "Stream", "IntStream", "LongStream", "DoubleStream", "Optional", "OptionalInt", "OptionalLong", "OptionalDouble", "Collectors",
+    "CompletableFuture", "Future", "Callable", "Executor", "ExecutorService", "ScheduledExecutorService", "Executors",
+    "AtomicBoolean", "AtomicInteger", "AtomicLong", "AtomicReference",
+    "Lock", "ReentrantLock", "ReadWriteLock", "ReentrantReadWriteLock",
+    "File", "Path", "Paths", "Files", "InputStream", "OutputStream", "Reader", "Writer",
+    "BufferedReader", "BufferedWriter", "PrintWriter", "Scanner", "URI", "URL",
+    "Instant", "Duration", "Period", "LocalDate", "LocalTime", "LocalDateTime", "ZonedDateTime", "ZoneId",
+    "Function", "BiFunction", "Consumer", "BiConsumer", "Supplier", "Predicate", "BiPredicate",
+    "Throwable", "Exception", "RuntimeException", "Error",
+    "NullPointerException", "IllegalArgumentException", "IllegalStateException",
+    "IndexOutOfBoundsException", "UnsupportedOperationException", "IOException"
+  ],
+  "uppercaseIsType": true,
+
+  "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+  "folding": { "strategy": "brackets", "blockComments": true },
+
+  "wordPattern": "[A-Za-z_$][A-Za-z0-9_$]*",
+  "definitions": [
+    { "pattern": "\\b(?:(?:public|protected|private|static|final|abstract|sealed|non-sealed)\\s+)*class\\s+(?<name>WORD)", "kind": "class" },
+    { "pattern": "\\b(?:(?:public|protected|private|static|sealed|non-sealed)\\s+)*(?:@interface|interface)\\s+(?<name>WORD)", "kind": "interface" },
+    { "pattern": "\\b(?:(?:public|protected|private|static|final)\\s+)*record\\s+(?<name>WORD)", "kind": "record" },
+    { "pattern": "\\b(?:(?:public|protected|private|static|final)\\s+)*enum\\s+(?<name>WORD)", "kind": "enum" },
+    { "pattern": "^[ \\t]*(?:(?:public|protected|private|static|final|abstract|synchronized|native|default|strictfp)\\s+)*(?:<[^>]+>\\s+)?(?:WORD(?:<[^>]+>)?(?:\\[\\])*\\s+)(?<name>WORD)\\s*\\([^)]*\\)\\s*(?:throws\\s+[^{;]+)?(?:\\{|;)", "kind": "method" },
+    { "pattern": "^[ \\t]*(?:(?:public|protected|private)\\s+)(?<name>WORD)\\s*\\([^)]*\\)\\s*(?:throws\\s+[^{;]+)?\\{", "kind": "constructor" },
+    { "pattern": "^[ \\t]*(?:(?:public|protected|private|static|final|transient|volatile)\\s+)+(?:WORD(?:<[^>]+>)?(?:\\[\\])*\\s+)(?<name>WORD)\\s*(?:=|;)", "kind": "variable" }
+  ],
+  "imports": [
+    { "pattern": "\\bimport\\s+(?:static\\s+)?(?<path>[A-Za-z0-9_.]+(?:\\.\\*)?)\\s*;" }
+  ]
+}

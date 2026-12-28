@@ -1,0 +1,98 @@
+{
+  "expo": {
+    "name": "Korupsi",
+    "slug": "korupsi-mobile",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "dev.reistudio.korupsi.mobile",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Korupsi connects to your Mac on the local network.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.dev.reistudio.korupsi.mobile"
+        ]
+      },
+      "appleTeamId": "Q8N24HJVSS"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F0E17",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "dev.reistudio.korupsi.mobile",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "korupsi",
+    "backgroundColor": "#0F0E17",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Korupsi uses the camera to scan the pairing QR shown on your Mac."
+        }
+      ],
+      "expo-font",
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Korupsi lets you attach photos to messages you send to Claude.",
+          "cameraPermission": "Korupsi uses the camera to take photos you attach to messages for Claude.",
+          "microphonePermission": "Korupsi records sound with the videos you attach to messages for Claude."
+        }
+      ],
+      "expo-document-picker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#0F0E17",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0F0E17"
+          }
+        }
+      ],
+      "@bacons/apple-targets",
+      "./plugins/withAskIntent"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "327a2828-0e52-441d-85a3-a41f77bc52be"
+      }
+    },
+    "owner": "reizhafajrian",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/327a2828-0e52-441d-85a3-a41f77bc52be"
+    }
+  }
+}

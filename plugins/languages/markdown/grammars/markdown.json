@@ -1,0 +1,11 @@
+{
+  "engine": "markdown",
+  "linePrefixes": [
+    { "prefix": "#", "kind": "heading" },
+    { "prefix": "```", "kind": "keyword" },
+    { "prefix": ">", "kind": "comment" }
+  ],
+  "inlineSpans": [
+    { "open": "`", "close": "`", "kind": "attribute" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "rust-inclusive-sum",
+  "language": "rust",
+  "kind": "bugfix",
+  "prompt": "The tests in this crate fail. Find the bug in src/lib.rs and fix it. Don't change the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet",
+  "timeoutSecs": 300
+}

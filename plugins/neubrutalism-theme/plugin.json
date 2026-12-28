@@ -1,0 +1,21 @@
+{
+  "name": "neubrutalism-theme",
+  "version": "0.2.0",
+  "description": "Neubrutalism color themes in a retro warm palette: cream paper, warm ink, hard lines and orange, mustard, teal and red.",
+  "contributes": {
+    "themes": [
+      {
+        "id": "neubrutalism-light",
+        "label": "Neubrutalism Light",
+        "appearance": "light",
+        "path": "themes/neubrutalism-light.json"
+      },
+      {
+        "id": "neubrutalism-dark",
+        "label": "Neubrutalism Dark",
+        "appearance": "dark",
+        "path": "themes/neubrutalism-dark.json"
+      }
+    ]
+  }
+}

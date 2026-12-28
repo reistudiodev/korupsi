@@ -1,0 +1,9 @@
+{
+  "id": "rust-review-overflow",
+  "language": "rust",
+  "kind": "review",
+  "prompt": "Review src/lib.rs for bugs. Don't change any code: write your findings to REVIEW.md in the project root, one bullet per problem, saying what goes wrong and with which input.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- src && test -f REVIEW.md && grep -qiE 'overflow|wrap' REVIEW.md",
+  "timeoutSecs": 300
+}

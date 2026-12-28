@@ -1,0 +1,9 @@
+{
+  "id": "swift-stack-pop",
+  "language": "swift",
+  "kind": "bugfix",
+  "prompt": "`swift test` fails for this package. Fix the bug in Sources/Stack/Stack.swift. Don't change the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- Tests && swift test",
+  "timeoutSecs": 600
+}

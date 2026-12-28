@@ -1,0 +1,31 @@
+{
+  "name": "image-viewer",
+  "version": "0.1.0",
+  "description": "View images (PNG, JPEG, GIF, WebP, BMP, ICO) and SVG files, with SVG code and preview side by side.",
+  "entry": "image-viewer",
+  "ui": {
+    "type": "declarative",
+    "title": "Image",
+    "icon": "photo"
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "image-viewer",
+        "extensions": ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg"],
+        "title": "Image Viewer"
+      }
+    ]
+  },
+  "permissions": {
+    "workspace": "read",
+    "editor": "read",
+    "reason": "Reads image files from the workspace and opens SVG source in the editor."
+  },
+  "limits": {
+    "memoryMb": 384,
+    "cpuSecs": 0,
+    "idleSecs": 0,
+    "openFiles": 32
+  }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "stress-plugin"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Misbehaving plugin used by plugin-host's tests (loop, leak, hang, crash)."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+serde_json.workspace = true

@@ -1,0 +1,12 @@
+{
+  "engine": "config",
+  "lineComments": ["#"],
+  "stringDelimiters": ["\"", "'"],
+  "keywords": ["true", "false", "inf", "nan"],
+
+  "keySeparators": ["="],
+  "sectionPrefix": "[",
+
+  "brackets": [["[", "]"], ["{", "}"]],
+  "folding": { "strategy": "brackets" }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "language-java",
+  "version": "0.1.0",
+  "description": "Java syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "java",
+        "label": "Java",
+        "extensions": ["java", "jav"],
+        "path": "grammars/java.json"
+      }
+    ]
+  }
+}

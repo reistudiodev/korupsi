@@ -1,0 +1,12 @@
+[package]
+name = "korupsi-net-bridge"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "In-container HTTP proxy endpoint for Isolation Mode: relays every connection over `docker exec -i` stdio to the host's network gate. Std only, built as a static Linux binary."
+publish = false
+
+[[bin]]
+name = "korupsi-net-bridge"
+path = "src/bin/korupsi-net-bridge.rs"

@@ -1,0 +1,17 @@
+{
+  "name": "editor-demo",
+  "version": "0.1.0",
+  "entry": "editor-demo",
+  "activationEvents": ["onPanel"],
+  "ui": {
+    "type": "declarative",
+    "panel": "inspector",
+    "title": "Editor API Demo",
+    "icon": "rectangle.and.pencil.and.ellipsis"
+  },
+  "permissions": {
+    "workspace": "read",
+    "editor": "edit",
+    "reason": "Shows what the editor API can do: it opens files, reads the active file and your selection, and proposes a change for you to accept."
+  }
+}

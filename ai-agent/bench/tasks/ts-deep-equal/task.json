@@ -1,0 +1,9 @@
+{
+  "id": "ts-deep-equal",
+  "language": "typescript",
+  "kind": "bugfix",
+  "prompt": "`node --test` fails for deepEqual in deep-equal.ts. Fix the bugs without changing the test file.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- deep-equal.test.ts && node --test",
+  "timeoutSecs": 300
+}

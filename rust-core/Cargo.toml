@@ -1,0 +1,67 @@
+[package]
+name = "editor_core"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Platform-independent logic for the Korupsi code editor (the \"brain\")."
+
+[lib]
+# lib: used by Rust tests
+# staticlib: linked into the Swift apps
+# cdylib: needed for FFI
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "editor_core"
+
+[dependencies]
+ropey.workspace = true
+libc.workspace = true
+regex.workspace = true
+ignore.workspace = true
+unicode-segmentation.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+alacritty_terminal.workspace = true
+imara-diff.workspace = true
+tree-sitter = { version = "0.25", optional = true }
+tree-sitter-rust = { version = "0.24.2", optional = true }
+tree-sitter-javascript = { version = "0.25.0", optional = true }
+tree-sitter-typescript = { version = "0.23.2", optional = true }
+tree-sitter-python = { version = "0.25.0", optional = true }
+tree-sitter-go = { version = "0.25.0", optional = true }
+tree-sitter-json = { version = "0.24.8", optional = true }
+tree-sitter-java = { version = "0.23.5", optional = true }
+tree-sitter-bash = { version = "0.25.1", optional = true }
+streaming-iterator = { version = "0.1", optional = true }
+tree-sitter-c = { version = "0.24.2", optional = true }
+tree-sitter-cpp = { version = "0.23.4", optional = true }
+tree-sitter-css = { version = "0.25.0", optional = true }
+tree-sitter-html = { version = "0.23.2", optional = true }
+tree-sitter-yaml = { version = "0.7.2", optional = true }
+tree-sitter-toml-ng = { version = "0.7.0", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+# The terminal's foreground job (the process snapshot).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
+
+[features]
+# Tree-sitter syntax trees (`syntax::tree`): highlighting that knows
+# multi-line comments and strings. Off for the Swift apps' static library.
+syntax-tree = [
+    "dep:tree-sitter",
+    "dep:streaming-iterator",
+    "dep:tree-sitter-rust",
+    "dep:tree-sitter-javascript",
+    "dep:tree-sitter-typescript",
+    "dep:tree-sitter-python",
+    "dep:tree-sitter-go",
+    "dep:tree-sitter-json",
+    "dep:tree-sitter-java",
+    "dep:tree-sitter-bash",
+    "dep:tree-sitter-c",
+    "dep:tree-sitter-cpp",
+    "dep:tree-sitter-css",
+    "dep:tree-sitter-html",
+    "dep:tree-sitter-yaml",
+    "dep:tree-sitter-toml-ng",
+]

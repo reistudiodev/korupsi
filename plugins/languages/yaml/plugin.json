@@ -1,0 +1,10 @@
+{
+  "name": "language-yaml",
+  "version": "0.1.0",
+  "description": "YAML syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      { "id": "yaml", "label": "YAML", "extensions": ["yml", "yaml"], "path": "grammars/yaml.json" }
+    ]
+  }
+}

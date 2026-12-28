@@ -1,0 +1,22 @@
+[package]
+name = "agent-backends"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "The Pi and Grok Build backends (RPC/ACP clients, keys, settings) that Makelar Code, Korupsi Bot, agent-runtime and makelar-daemon share."
+publish = false
+
+[features]
+default = ["backend-grok"]
+backend-pi = []
+backend-grok = []
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../plugin-sdk" }
+serde_json.workspace = true
+base64 = "0.22"
+
+# Provider keys in Credential Manager (keychain.rs), as macOS's Keychain.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Credentials"] }

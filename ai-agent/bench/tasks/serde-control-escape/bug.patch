@@ -1,0 +1,13 @@
+diff --git a/src/ser.rs b/src/ser.rs
+index 053f95a..3a2661d 100644
+--- a/src/ser.rs
++++ b/src/ser.rs
+@@ -2147,7 +2147,7 @@ const __: u8 = 0;
+ static ESCAPE: [u8; 256] = [
+     //   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
+     UU, UU, UU, UU, UU, UU, UU, UU, BB, TT, NN, UU, FF, RR, UU, UU, // 0
+-    UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, // 1
++    UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, __, // 1
+     __, __, QU, __, __, __, __, __, __, __, __, __, __, __, __, __, // 2
+     __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 3
+     __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 4

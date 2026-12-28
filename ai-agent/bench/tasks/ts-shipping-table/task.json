@@ -1,0 +1,9 @@
+{
+  "id": "ts-shipping-table",
+  "language": "typescript",
+  "kind": "refactor",
+  "prompt": "shipping.ts uses a long if/else-if chain. Replace it with a lookup table, keeping behavior the same. The tests must still pass; don't change them.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- shipping.test.ts && node --test && ! grep -q 'else if' shipping.ts",
+  "timeoutSecs": 300
+}

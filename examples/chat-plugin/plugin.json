@@ -1,0 +1,15 @@
+{
+  "name": "chat-plugin",
+  "version": "0.1.0",
+  "entry": "chat-plugin",
+  "activationEvents": ["onPanel"],
+  "ui": {
+    "type": "webview",
+    "panel": "inspector",
+    "entry": "ui/index.html",
+    "title": "Chat"
+  },
+  "permissions": {
+    "network": { "allowed": false }
+  }
+}

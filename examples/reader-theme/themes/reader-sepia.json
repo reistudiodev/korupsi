@@ -1,0 +1,34 @@
+{
+  "colors": {
+    "editor.background": "#F8F1E3",
+    "editor.foreground": "#4F321C",
+    "sidebar.background": "#F1E7D0",
+    "rail.background": "#EADFC4",
+    "tab.activeBackground": "#EDE2C9",
+    "input.background": "#FBF6EC",
+    "border": "#E2D5B8",
+    "border.active": "#B08D57",
+    "text.secondary": "#6E5338",
+    "text.muted": "#A38D6D",
+    "accent": "#A0622D",
+    "status.success": "#6B7F3A",
+    "find.match": "#E8B33055",
+    "find.current": "#D9822B66",
+    "find.currentBorder": "#A0622D",
+    "terminal.background": "#F8F1E3",
+    "terminal.foreground": "#4F321C",
+    "terminalCursor.foreground": "#A0622D",
+    "terminal.selectionBackground": "#D9C29A66"
+  },
+  "tokens": {
+    "keyword": "#9C4A2F",
+    "type": "#7A5C1E",
+    "string": "#5E7A3A",
+    "comment": "#A89577",
+    "number": "#A0622D",
+    "function": "#3F6E7A",
+    "attribute": "#B0703A",
+    "variable": "#4F321C",
+    "heading": "#8A3B1F"
+  }
+}

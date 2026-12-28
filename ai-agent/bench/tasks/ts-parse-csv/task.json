@@ -1,0 +1,9 @@
+{
+  "id": "ts-parse-csv",
+  "language": "typescript",
+  "kind": "feature",
+  "prompt": "Implement `parseCsv` in csv.ts so csv.test.ts passes. Don't change the test file and don't add dependencies.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- csv.test.ts && node --test",
+  "timeoutSecs": 300
+}

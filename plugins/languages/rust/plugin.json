@@ -1,0 +1,10 @@
+{
+  "name": "language-rust",
+  "version": "0.1.0",
+  "description": "Rust syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      { "id": "rust", "label": "Rust", "extensions": ["rs"], "path": "grammars/rust.json" }
+    ]
+  }
+}

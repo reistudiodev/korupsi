@@ -1,0 +1,13 @@
+{
+  "name": "reader-theme",
+  "version": "0.1.0",
+  "description": "Calm, paper-like color themes modeled on Safari Reader on iOS: White, Sepia, Gray and Night.",
+  "contributes": {
+    "themes": [
+      { "id": "reader-white", "label": "Reader White", "appearance": "light", "path": "themes/reader-white.json" },
+      { "id": "reader-sepia", "label": "Reader Sepia", "appearance": "light", "path": "themes/reader-sepia.json" },
+      { "id": "reader-gray", "label": "Reader Gray", "appearance": "dark", "path": "themes/reader-gray.json" },
+      { "id": "reader-night", "label": "Reader Night", "appearance": "dark", "path": "themes/reader-night.json" }
+    ]
+  }
+}

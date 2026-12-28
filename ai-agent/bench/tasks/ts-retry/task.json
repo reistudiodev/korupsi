@@ -1,0 +1,9 @@
+{
+  "id": "ts-retry",
+  "language": "typescript",
+  "kind": "feature",
+  "prompt": "Implement `retry` in retry.ts so retry.test.ts passes. Don't change the test file.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- retry.test.ts && node --test",
+  "timeoutSecs": 300
+}

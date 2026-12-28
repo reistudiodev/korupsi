@@ -1,0 +1,9 @@
+{
+  "id": "swift-temperature",
+  "language": "swift",
+  "kind": "feature",
+  "prompt": "Implement the missing parts of Sources/Temperature/Temperature.swift so `swift test` passes. Don't change the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- Tests && swift test",
+  "timeoutSecs": 600
+}

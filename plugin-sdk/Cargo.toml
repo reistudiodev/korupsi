@@ -1,0 +1,18 @@
+[package]
+name = "korupsi_plugin_sdk"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Library for writing Korupsi plugins: the stdio JSON-RPC loop and UI helpers."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# The Trash / Recycle Bin / freedesktop trash.
+trash = "5"
+# Canonical paths without Windows' `\\?\` prefix (dirs::canonicalize).
+dunce = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

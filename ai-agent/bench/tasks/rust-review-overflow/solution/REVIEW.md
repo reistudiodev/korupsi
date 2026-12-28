@@ -1,0 +1,1 @@
+- `mean` sums into an `i32`, so readings near `i32::MAX` overflow: `mean(&[i32::MAX, i32::MAX])` panics in debug builds and wraps to a wrong result in release. Sum into an `i64`.

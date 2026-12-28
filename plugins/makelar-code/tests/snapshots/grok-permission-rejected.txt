@@ -1,0 +1,12 @@
+user <grok-permission-rejected> images=0
+permission Bash Denied suggestions=true
+tool Bash {"command":"echo should-not-run > rejected.txt"} -> error=true User rejected the execution for tool `run_terminal_command`
+notice error=false You denied this, so Grok Build ended the run. Say what to do instead to continue…
+notice error=true Stopped.
+--
+running=false
+session=01a18dc0-7418-7821-9c03-f987177ed8b0
+model=mock-1
+mode=manual
+cost_known=false
+mcp_servers=0

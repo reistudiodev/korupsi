@@ -1,0 +1,39 @@
+{
+  "engine": "code",
+  "lineComments": ["//"],
+  "blockComments": [["/*", "*/"]],
+  "stringDelimiters": ["\"", "'", "`"],
+  "keywords": [
+    "async", "await", "break", "case", "catch", "class", "const", "continue",
+    "debugger", "default", "delete", "do", "else", "export", "extends", "false",
+    "finally", "for", "from", "function", "get", "if", "import", "in", "instanceof",
+    "let", "new", "null", "of", "return", "set", "static", "super", "switch",
+    "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while",
+    "with", "yield", "interface", "type", "enum", "implements", "declare"
+  ],
+  "uppercaseIsType": true,
+
+  "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+  "folding": { "strategy": "brackets", "blockComments": true, "minLines": 2 },
+
+  "wordPattern": "[A-Za-z_$][A-Za-z0-9_$]*",
+  "definitions": [
+    { "pattern": "\\bfunction\\s*\\*?\\s+(?<name>WORD)", "kind": "function" },
+    { "pattern": "\\bclass\\s+(?<name>WORD)", "kind": "class" },
+    { "pattern": "\\b(?:const|let|var)\\s+(?<name>WORD)\\s*(?::[^=;]+)?=", "kind": "variable" },
+    { "pattern": "\\b(?:interface|type|enum)\\s+(?<name>WORD)", "kind": "type" },
+    { "pattern": "^[ \\t]*(?:(?:static|async|get|set|public|private|protected|readonly|override)\\s+)*\\*?(?<name>WORD)\\s*(?:<[^>]*>)?\\([^)]*\\)\\s*(?::[^{;]+)?\\{", "kind": "method" },
+    { "pattern": "^[ \\t]*(?:(?:static|public|private|protected|readonly)\\s+)*(?<name>WORD)\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|WORD)\\s*(?::[^=]+)?=>", "kind": "method" },
+    { "pattern": "^[ \\t]*(?<name>WORD)\\s*:\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*=>)", "kind": "method" }
+  ],
+  "imports": [
+    { "pattern": "\\bimport\\s+(?:type\\s+)?(?:(?<default>WORD)\\s*,?\\s*)?(?:\\{(?<named>[^}]*)\\}|\\*\\s*as\\s+(?<namespace>WORD))?\\s*from\\s*['\"](?<path>[^'\"]+)['\"]" },
+    { "pattern": "\\b(?:const|let|var)\\s+(?:(?<default>WORD)|\\{(?<named>[^}]*)\\})\\s*=\\s*require\\(\\s*['\"](?<path>[^'\"]+)['\"]\\s*\\)" }
+  ],
+  "importResolution": {
+    "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".d.ts"],
+    "indexFiles": ["index"],
+    "tsconfigPaths": true
+  },
+  "defaultExport": "\\bexport\\s+default\\s+(?:abstract\\s+)?(?:(?:async\\s+)?function\\s*\\*?\\s*|class\\s+)?(?<name>WORD)?"
+}

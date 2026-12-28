@@ -1,0 +1,36 @@
+{
+  "engine": "code",
+  "lineComments": ["//"],
+  "stringDelimiters": ["\"", "'"],
+  "keywords": [
+    "as", "async", "await", "break", "const", "continue", "crate", "dyn",
+    "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in",
+    "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return",
+    "self", "Self", "static", "struct", "super", "trait", "true", "type",
+    "unsafe", "use", "where", "while"
+  ],
+  "types": [
+    "bool", "char", "i8", "i16", "i32", "i64", "i128", "isize",
+    "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64",
+    "str", "String", "Option", "Some", "None", "Result", "Ok", "Err",
+    "Vec", "Box", "Rc", "Arc", "Cell", "RefCell", "HashMap", "HashSet"
+  ],
+  "functionCallSuffix": "!",
+  "uppercaseIsType": true,
+
+  "blockComments": [["/*", "*/"]],
+  "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+  "folding": { "strategy": "brackets", "blockComments": true },
+
+  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
+  "definitions": [
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?(?:async\\s+|const\\s+|unsafe\\s+|extern(?:\\s+\"[^\"]+\")?\\s+)*fn\\s+(?<name>WORD)", "kind": "function" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?struct\\s+(?<name>WORD)", "kind": "struct" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?enum\\s+(?<name>WORD)", "kind": "enum" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?(?:unsafe\\s+)?trait\\s+(?<name>WORD)", "kind": "trait" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?type\\s+(?<name>WORD)", "kind": "type" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?mod\\s+(?<name>WORD)", "kind": "mod" },
+    { "pattern": "\\b(?:pub(?:\\([^)]+\\))?\\s+)?(?:const|static(?:\\s+mut)?)\\s+(?<name>WORD)", "kind": "variable" },
+    { "pattern": "\\bmacro_rules!\\s+(?<name>WORD)", "kind": "macro" }
+  ]
+}

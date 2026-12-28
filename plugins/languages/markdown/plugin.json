@@ -1,0 +1,15 @@
+{
+  "name": "language-markdown",
+  "version": "0.1.0",
+  "description": "Markdown syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "markdown",
+        "label": "Markdown",
+        "extensions": ["md", "markdown", "mdown"],
+        "path": "grammars/markdown.json"
+      }
+    ]
+  }
+}

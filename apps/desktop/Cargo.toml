@@ -1,0 +1,82 @@
+[package]
+name = "korupsi-desktop"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Korupsi's desktop app for macOS, Windows and Linux (Slint UI over editor_core)."
+publish = false
+
+[[bin]]
+name = "korupsi-desktop"
+path = "src/main.rs"
+
+[dependencies]
+editor_core = { path = "../../rust-core", features = ["syntax-tree"] }
+korupsi-lsp = { path = "../../lsp" }
+regex.workspace = true
+# The sidebar views: Git, Run and Debug, Plugins (shared with the macOS app).
+korupsi-git = { path = "../../git" }
+korupsi-dap = { path = "../../dap" }
+korupsi-plugin-client = { path = "../../plugin-client" }
+# The chat log format (plugin-sdk/src/chatlog.rs), read as the macOS app does.
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+slint = { version = "1.19", features = ["unstable-winit-030", "unstable-fontique-012"] }
+i-slint-core = "=1.19.1"
+ropey.workspace = true
+serde_json.workspace = true
+ignore.workspace = true
+# Copy and paste on macOS, Windows, X11 and Wayland.
+arboard = "3"
+# Columns: CJK and emoji take two cells, combining marks none (as terminals).
+unicode-width = "0.2"
+# The performance badge: the app's CPU and memory on macOS, Windows and Linux.
+sysinfo = { version = "0.39", default-features = false, features = ["system"] }
+# Open Folder dialog: native on macOS and Windows, the XDG portal on Linux (no GTK).
+rfd = "0.18"
+# Files changed outside the app (an agent, git, a build): FSEvents,
+# inotify or ReadDirectoryChangesW.
+notify = "8"
+# Move to Trash in the explorer (Trash, Recycle Bin, freedesktop trash).
+trash = "5"
+# The editor draws its own text (render.rs): fonts found with fontdb,
+# glyphs rasterized by swash. Both already come with Slint.
+fontdb = { version = "0.24", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
+swash = "0.2"
+# Big files open from a memory map, not a String copy (see editor::open_buffer).
+memmap2 = "0.9"
+# A picture pasted into a plugin's composer, saved as the PNG it attaches.
+png = "0.18"
+# Big chat pictures shrunk to the size they are shown (picture.rs).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff"] }
+# Connect Phone: the bridge a phone drives, and its pairing QR code.
+korupsi-phone = { path = "../../phone" }
+korupsi-browser = { path = "../../browser" }
+korupsi-isolation = { path = "../../isolation" }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+# The native window under winit's: its NSView (macOS title bar), whether
+# it is a Wayland one (bring_to_front).
+raw-window-handle = "0.6"
+
+# Windows 11: the title bar takes the theme's color too (DWM).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power"] }
+
+# macOS: the title bar takes the theme's color (the window's own NSWindow).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+# The completion handlers of UNUserNotificationCenter (notify.rs).
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSView", "NSResponder", "NSColor", "NSAppearance", "objc2-core-foundation"] }
+# korupsi:// chat links arrive as a GetURL Apple Event (chat_links.rs).
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventManager", "NSAppleEventDescriptor", "NSString", "objc2-core-services"] }
+# The browser panel: the system's WKWebView as a child view (web_panel.rs).
+wry = { version = "0.58", default-features = false, features = ["devtools"] }
+
+[dev-dependencies]
+# Tests build the real window with no screen (ui_tests.rs).
+i-slint-backend-testing = "=1.19.1"
+
+[build-dependencies]
+lucide-slint = "1.81.0"
+slint-build = "1.19"

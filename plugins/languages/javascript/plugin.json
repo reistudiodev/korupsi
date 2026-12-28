@@ -1,0 +1,15 @@
+{
+  "name": "language-javascript",
+  "version": "0.1.0",
+  "description": "JavaScript and TypeScript syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "javascript",
+        "label": "JavaScript and TypeScript",
+        "extensions": ["js", "jsx", "mjs", "cjs", "ts", "tsx"],
+        "path": "grammars/javascript.json"
+      }
+    ]
+  }
+}

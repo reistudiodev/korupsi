@@ -1,0 +1,13 @@
+[package]
+name = "antigravity"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Google Antigravity's `agy` CLI over stream-json: the engine Makelar Code, Korupsi Bot and agent-runtime run."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../plugin-sdk" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true

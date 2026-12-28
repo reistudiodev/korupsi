@@ -1,0 +1,9 @@
+{
+  "id": "ts-slugify",
+  "language": "typescript",
+  "kind": "feature",
+  "prompt": "Implement `slugify` in slugify.ts so that slugify.test.ts passes. Don't change the test file and don't add dependencies.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- slugify.test.ts && node --test",
+  "timeoutSecs": 300
+}

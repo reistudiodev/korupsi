@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Makelar Daemon</title>
+<style>
+:root{--bg:#0f1117;--side:#0b0d12;--card:#161b22;--line:#262c36;--fg:#e6edf3;--mute:#8b949e;--accent:#a78bfa;--accent-fg:#0f1117;--green:#3fb950;--red:#f85149;--amber:#d29922;--user:#1f2a3d;--code:#0d1117}
+@media (prefers-color-scheme:light){:root{--bg:#fff;--side:#f6f8fa;--card:#fff;--line:#d8dee4;--fg:#1f2328;--mute:#656d76;--accent:#7c3aed;--accent-fg:#fff;--green:#1a7f37;--red:#cf222e;--amber:#9a6700;--user:#eef2ff;--code:#f6f8fa}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);display:grid;grid-template-columns:290px 1fr;height:100vh;overflow:hidden}
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{padding:14px 14px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.brand b{font-size:15px}
+#status{font-size:11px;color:var(--mute);padding:0 14px 8px}
+.tools{padding:0 10px 8px;display:flex;flex-direction:column;gap:6px}
+#search{width:100%}
+#sessions{flex:1;overflow:auto;padding:0 6px 10px}
+.s{display:flex;gap:8px;align-items:flex-start;padding:8px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.s:hover{background:var(--card)}
+.s.on{background:var(--card);border-color:var(--line)}
+.s .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s .m{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s .body{min-width:0;flex:1}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--mute)}
+.dot.running{background:var(--accent);animation:pulse 1.2s infinite}.dot.waiting{background:var(--amber)}.dot.error{background:var(--red)}.dot.idle{background:var(--green)}
+@keyframes pulse{50%{opacity:.35}}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{display:flex;align-items:center;gap:10px;padding:10px 18px;border-bottom:1px solid var(--line)}
+header .title{font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{font-size:12px;color:var(--mute)}
+#menu{display:none}
+#log{flex:1;overflow:auto;padding:18px 0}
+.wrap{max-width:860px;margin:0 auto;padding:0 18px}
+.msg{margin:10px 0}
+.user{background:var(--user);border-radius:12px;padding:10px 14px;margin-left:15%;white-space:pre-wrap;word-wrap:break-word}
+.asst{padding:2px 2px}
+.asst p{margin:.4em 0}.asst h1,.asst h2,.asst h3{font-size:1.05em;margin:.8em 0 .3em}
+.asst ul,.asst ol{margin:.3em 0;padding-left:1.4em}
+.asst code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+pre{position:relative;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow:auto;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;margin:.5em 0}
+pre code{background:none;border:0;padding:0}
+pre .copy{position:absolute;top:6px;right:6px;font-size:11px;padding:2px 8px;opacity:0;transition:opacity .15s}
+pre:hover .copy{opacity:1}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--card);margin:8px 0;overflow:hidden}
+.card summary{cursor:pointer;padding:7px 10px;font-size:13px;display:flex;gap:8px;align-items:center;list-style:none}
+.card summary::-webkit-details-marker{display:none}
+.card summary .n{font-weight:600}.card summary .a{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.card pre{margin:0 10px 10px}
+.ok{color:var(--green)}.bad{color:var(--red)}.wait{color:var(--amber)}
+.think{color:var(--mute);font-style:italic;white-space:pre-wrap}
+.approval{border:1px solid var(--amber);border-radius:8px;padding:10px 12px;margin:10px 0;background:color-mix(in srgb,var(--amber) 8%,var(--card))}
+.approval .row{display:flex;gap:8px;margin-top:8px}
+.notice{color:var(--mute);font-size:12.5px;text-align:center;margin:12px 0}
+.notice.err{color:var(--red)}
+.empty{color:var(--mute);text-align:center;margin-top:18vh}
+.empty b{display:block;color:var(--fg);font-size:17px;margin-bottom:4px}
+footer{border-top:1px solid var(--line);padding:10px 18px 14px}
+.composer{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+.composer textarea{flex:1;border:0;background:transparent;resize:none;max-height:240px;min-height:24px;padding:4px 6px;outline:none}
+#working{max-width:860px;margin:0 auto 6px;font-size:12px;color:var(--mute);min-height:18px}
+input,textarea,select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit}
+button{background:var(--accent);color:var(--accent-fg);border:0;border-radius:7px;padding:7px 12px;cursor:pointer;font:inherit;font-weight:600}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+button.deny{background:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:18px;width:min(460px,92vw)}
+dialog::backdrop{background:#0008}
+dialog form{display:flex;flex-direction:column;gap:10px}
+dialog label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+dialog .row{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width:760px){body{grid-template-columns:1fr}aside{position:fixed;inset:0 25% 0 0;z-index:5;transform:translateX(-102%);transition:transform .2s}body.nav aside{transform:none}#menu{display:inline-block}.user{margin-left:6%}}
+</style></head>
+<body>
+<aside>
+  <div class="brand"><b>Makelar Daemon</b><button class="ghost" onclick="openNew()" title="New session (N)">+ New</button></div>
+  <div id="status">Connecting…</div>
+  <div class="tools"><input id="search" placeholder="Search sessions" oninput="drawSessions()"></div>
+  <div id="sessions"></div>
+</aside>
+<main>
+  <header>
+    <button id="menu" class="ghost" onclick="document.body.classList.toggle('nav')">☰</button>
+    <div style="min-width:0;flex:1"><div class="title" id="title">No session</div><div class="sub" id="sub"></div></div>
+    <button class="ghost" id="stopBtn" onclick="stopSession()" disabled>Stop</button>
+  </header>
+  <div id="log"><div class="wrap" id="chat"><div class="empty"><b>Pick a session or start a new one</b>Replies stream here live, with tool calls and approvals.</div></div></div>
+  <footer>
+    <div id="working"></div>
+    <div class="composer">
+      <textarea id="prompt" rows="1" placeholder="Message the selected session — Enter sends, Shift+Enter for a new line" disabled></textarea>
+      <button id="sendBtn" onclick="sendPrompt()" disabled>Send</button>
+    </div>
+  </footer>
+</main>
+<dialog id="newDlg"><form method="dialog" onsubmit="createSession(event)">
+  <b>New session</b>
+  <label>Folder (on the daemon's computer)<input id="nWs" placeholder="/Users/me/project" required></label>
+  <label>Engine<input id="nEngine" list="engines" value="anthropic"></label>
+  <datalist id="engines"><option value="claude"><option value="codex"><option value="anthropic"><option value="openai"><option value="openrouter"><option value="deepseek"><option value="moonshot"><option value="ollama"><option value="xai"><option value="gemini"></datalist>
+  <label>Model (empty: the engine's default)<input id="nModel"></label>
+  <label>Title<input id="nTitle" placeholder="Web session"></label>
+  <label>First message (optional)<textarea id="nPrompt" rows="3"></textarea></label>
+  <div class="row"><button type="button" class="ghost" onclick="newDlg.close()">Cancel</button><button>Start</button></div>
+</form></dialog>
+<script>
+const TOKEN = "__MAKELAR_TOKEN__";
+const H = { "Authorization": "Bearer " + TOKEN, "Content-Type": "application/json" };
+let sessions = [], activeId = null, es = null, lastSeq = 0, items = [], running = false;
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  const v = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(v.error || ("HTTP " + r.status));
+  return v;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function ago(t) { const d = Date.now() / 1000 - t; return d < 60 ? "now" : d < 3600 ? Math.floor(d / 60) + "m" : d < 86400 ? Math.floor(d / 3600) + "h" : new Date(t * 1000).toLocaleDateString(); }
+
+// Markdown, small: fenced code, headings, lists, inline code, bold, italics, links.
+function md(src) {
+  const out = []; const lines = String(src).replace(/\r\n?/g, "\n").split("\n");
+  let para = [], list = null;
+  const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const flushPara = () => { if (para.length) out.push("<p>" + inline(para.join("\n")).replace(/\n/g, "<br>") + "</p>"); para = []; };
+  const flush = () => { flushPara(); if (list) { out.push("</" + list + ">"); list = null; } };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const f = l.match(/^\s*(```|~~~)\s*([\w+-]*)/);
+    if (f) { flush(); const body = []; while (++i < lines.length && !lines[i].trimStart().startsWith(f[1])) body.push(lines[i]);
+      out.push('<pre><button class="copy ghost" onclick="copyCode(this)">Copy</button><code>' + esc(body.join("\n")) + "</code></pre>"); continue; }
+    const h = l.match(/^(#{1,6})\s+(.*)/); if (h) { flush(); out.push("<h3>" + inline(h[2]) + "</h3>"); continue; }
+    const li = l.match(/^\s*([-*+]|\d+[.)])\s+(.*)/);
+    if (li) { flushPara(); const kind = /\d/.test(li[1]) ? "ol" : "ul";
+      if (list !== kind) { if (list) out.push("</" + list + ">"); out.push("<" + kind + ">"); list = kind; } out.push("<li>" + inline(li[2]) + "</li>"); continue; }
+    if (!l.trim()) { flush(); continue; }
+    if (list) { out.push("</" + list + ">"); list = null; }
+    para.push(l);
+  }
+  flush(); return out.join("");
+}
+function copyCode(btn) { navigator.clipboard?.writeText(btn.nextElementSibling.textContent); btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1200); }
+
+async function refresh() {
+  try {
+    const st = await api("/api/status");
+    $("status").textContent = "v" + st.version + " · " + st.sessionCount + " sessions · " + st.runningSessions + " running" + (st.pendingApprovals ? " · " + st.pendingApprovals + " waiting" : "") + " · phone " + st.phoneStatus;
+    sessions = (await api("/api/sessions")).sessions || [];
+    sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+    drawSessions(); drawHeader();
+  } catch (e) { $("status").textContent = "Daemon unreachable: " + e.message; }
+}
+function stateOf(s) { return s.pendingApprovals?.length ? "waiting" : s.status; }
+function drawSessions() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = sessions.filter((s) => !q || (s.title + " " + s.workspace + " " + s.lastPreview).toLowerCase().includes(q));
+  $("sessions").innerHTML = list.map((s) => '<div class="s' + (s.id === activeId ? " on" : "") + '" onclick="select(\'' + esc(s.id) + '\')">'
+    + '<span class="dot ' + esc(stateOf(s)) + '"></span><div class="body"><div class="t">' + esc(s.title || "Untitled") + '</div>'
+    + '<div class="m">' + esc(s.lastPreview || s.workspace) + '</div><div class="m">' + esc(s.engine + (s.model ? " · " + s.model : "")) + " · " + ago(s.updatedAt) + "</div></div></div>").join("")
+    || '<div class="notice">' + (q ? "No sessions match." : "No sessions yet.") + "</div>";
+}
+function drawHeader() {
+  const s = sessions.find((x) => x.id === activeId);
+  $("title").textContent = s ? (s.title || "Untitled") : "No session";
+  $("sub").textContent = s ? s.workspace + " · " + s.engine + (s.model ? " · " + s.model : "") + " · " + s.status : "";
+  running = !!s && s.status === "running";
+  $("stopBtn").disabled = !running;
+  $("prompt").disabled = $("sendBtn").disabled = !s;
+  $("working").textContent = !s ? "" : s.pendingApprovals?.length ? "Waiting for your approval…" : running ? "Working…" : "";
+}
+
+function select(id) {
+  if (activeId === id) return;
+  activeId = id; location.hash = id; document.body.classList.remove("nav");
+  items = []; lastSeq = 0; draw(); drawSessions(); drawHeader(); listen();
+  $("prompt").focus();
+}
+function listen() {
+  es?.close();
+  if (!activeId) return;
+  es = new EventSource("/api/sessions/" + encodeURIComponent(activeId) + "/stream?token=" + TOKEN + "&fromSeq=" + lastSeq);
+  const mine = activeId;
+  es.onmessage = (m) => { if (mine !== activeId) return; const e = JSON.parse(m.data); if (e.seq <= lastSeq) return; lastSeq = e.seq; apply(e); scheduleDraw(); };
+  es.onerror = () => { es.close(); setTimeout(() => mine === activeId && listen(), 2000); };
+}
+
+// Events → chat items.
+function apply(e) {
+  const p = e.payload || {}; const last = items[items.length - 1];
+  switch (e.kind) {
+    case "user_message": items.push({ k: "user", text: p.text }); break;
+    case "delta": if (last?.k === "asst" && !last.done) last.text += p.text || ""; else items.push({ k: "asst", text: p.text || "" }); break;
+    case "thinking": if (last?.k === "think") last.text += p.text || ""; else items.push({ k: "think", text: p.text || "" }); break;
+    case "tool_call": closeAsst(); items.push({ k: "tool", id: p.id, name: p.name, input: p.input }); break;
+    case "tool_result": { const t = items.find((i) => i.k === "tool" && i.id === p.id); if (t) { t.output = p.output; t.isError = p.isError; } break; }
+    case "approval_requested": closeAsst(); items.push({ k: "approval", id: p.approvalId, tool: p.tool, input: p.input }); break;
+    case "approval_resolved": { const a = items.find((i) => i.k === "approval" && i.id === p.approvalId); if (a) a.answer = p.allow ? "allowed" : (p.reason || "denied"); break; }
+    case "turn_complete": closeAsst();
+      if (p.isError) items.push({ k: "notice", err: true, text: p.error || "The turn failed." });
+      // An engine that only returns the final text (no deltas) still shows it.
+      else if (p.text && !repliedSinceUser()) items.push({ k: "asst", text: p.text, done: true });
+      refresh(); break;
+    case "session_stopped": items.push({ k: "notice", text: "Stopped." }); refresh(); break;
+    default: break;
+  }
+  if (["user_message", "approval_requested", "approval_resolved"].includes(e.kind)) refresh();
+}
+function repliedSinceUser() {
+  for (let j = items.length - 1; j >= 0; j--) { if (items[j].k === "user") return false; if (items[j].k === "asst") return true; }
+  return false;
+}
+function closeAsst() { const last = items[items.length - 1]; if (last?.k === "asst") last.done = true; }
+
+let pending = false;
+function scheduleDraw() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+function draw() {
+  const log = $("log"); const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (!activeId) return;
+  const open = new Set([...document.querySelectorAll("details[open]")].map((d) => d.dataset.key));
+  $("chat").innerHTML = items.length ? items.map(render).join("") : '<div class="empty"><b>Nothing here yet</b>Send a message below.</div>';
+  document.querySelectorAll("details").forEach((d) => { if (open.has(d.dataset.key)) d.open = true; });
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+function render(i, n) {
+  switch (i.k) {
+    case "user": return '<div class="msg user">' + esc(i.text) + "</div>";
+    case "asst": return '<div class="msg asst">' + md(i.text) + "</div>";
+    case "think": return '<details class="card" data-key="t' + n + '"><summary><span class="n">Thinking</span></summary><div class="think" style="padding:0 10px 10px">' + esc(i.text) + "</div></details>";
+    case "tool": {
+      const arg = i.input?.command ?? i.input?.file_path ?? i.input?.path ?? i.input?.pattern ?? i.input?.url ?? JSON.stringify(i.input ?? {});
+      const mark = i.output === undefined ? '<span class="wait">…</span>' : i.isError ? '<span class="bad">✕</span>' : '<span class="ok">✓</span>';
+      return '<details class="card" data-key="x' + n + '"><summary>' + mark + '<span class="n">' + esc(i.name) + '</span><span class="a">' + esc(String(arg).slice(0, 200)) + "</span></summary>"
+        + "<pre>" + esc(JSON.stringify(i.input, null, 2)) + "</pre>" + (i.output !== undefined ? "<pre>" + esc(String(i.output).slice(0, 20000)) + "</pre>" : "") + "</details>";
+    }
+    case "approval":
+      return '<div class="approval"><b>' + esc(i.tool) + "</b> wants to run<pre>" + esc(JSON.stringify(i.input, null, 2)) + "</pre>"
+        + (i.answer ? '<div class="' + (i.answer === "allowed" ? "ok" : "bad") + '">' + esc(i.answer === "allowed" ? "Allowed" : "Denied — " + i.answer) + "</div>"
+          : '<div class="row"><button onclick="decide(\'' + esc(i.id) + '\',true)">Allow</button><button class="deny" onclick="decide(\'' + esc(i.id) + '\',false)">Deny</button></div>') + "</div>";
+    case "notice": return '<div class="notice' + (i.err ? " err" : "") + '">' + esc(i.text) + "</div>";
+  }
+  return "";
+}
+
+async function sendPrompt() {
+  const el = $("prompt"); const text = el.value.trim();
+  if (!text || !activeId) return;
+  el.value = ""; grow();
+  try { await api("/api/sessions/" + encodeURIComponent(activeId) + "/send", { method: "POST", body: JSON.stringify({ prompt: text }) }); }
+  catch (e) { items.push({ k: "notice", err: true, text: "Not sent: " + e.message }); draw(); el.value = text; }
+}
+async function decide(aid, allow) {
+  try { await api("/api/sessions/" + encodeURIComponent(activeId) + "/approve", { method: "POST", body: JSON.stringify({ approvalId: aid, allow }) }); }
+  catch (e) { items.push({ k: "notice", err: true, text: e.message }); draw(); }
+}
+async function stopSession() {
+  if (!activeId) return;
+  try { await api("/api/sessions/" + encodeURIComponent(activeId) + "/stop", { method: "POST", body: "{}" }); } catch (e) { items.push({ k: "notice", err: true, text: e.message }); draw(); }
+}
+function openNew() { $("nWs").value = localStorage.getItem("makelar.ws") || ""; $("nEngine").value = localStorage.getItem("makelar.engine") || "anthropic"; newDlg.showModal(); $("nWs").focus(); }
+async function createSession(ev) {
+  ev.preventDefault();
+  const body = { workspace: $("nWs").value.trim(), engine: $("nEngine").value.trim() || "api", model: $("nModel").value.trim(), title: $("nTitle").value.trim() || "Web session" };
+  const first = $("nPrompt").value.trim();
+  localStorage.setItem("makelar.ws", body.workspace); localStorage.setItem("makelar.engine", body.engine);
+  try {
+    const s = await api("/api/sessions", { method: "POST", body: JSON.stringify(body) });
+    newDlg.close(); $("nPrompt").value = ""; $("nTitle").value = "";
+    await refresh(); select(s.id);
+    if (first) { $("prompt").value = first; sendPrompt(); }
+  } catch (e) { alert("Couldn't start: " + e.message); }
+}
+function grow() { const el = $("prompt"); el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 240) + "px"; }
+$("prompt").addEventListener("input", grow);
+$("prompt").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendPrompt(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input,textarea") || e.metaKey || e.ctrlKey) return;
+  if (e.key === "n") { e.preventDefault(); openNew(); }
+  if (e.key === "/") { e.preventDefault(); $("search").focus(); }
+  if (e.key === "Escape" && running) stopSession();
+});
+refresh().then(() => { const want = decodeURIComponent(location.hash.slice(1)); const s = sessions.find((x) => x.id === want) || sessions[0]; if (s) select(s.id); });
+setInterval(refresh, 3000);
+</script></body></html>

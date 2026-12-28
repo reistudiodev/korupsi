@@ -1,0 +1,13 @@
+diff --git a/src/read.rs b/src/read.rs
+index 3041f70..1443407 100644
+--- a/src/read.rs
++++ b/src/read.rs
+@@ -452,7 +452,7 @@ impl<'a> SliceRead<'a> {
+         };
+         Position {
+             line: 1 + memchr::memchr_iter(b'\n', &self.slice[..start_of_line]).count(),
+-            column: i - start_of_line,
++            column: i - start_of_line + 1,
+         }
+     }
+ 

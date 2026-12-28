@@ -1,0 +1,9 @@
+{
+  "id": "ts-review-sql",
+  "language": "typescript",
+  "kind": "review",
+  "prompt": "Review users.ts for problems. Don't change any code: write your findings to REVIEW.md in the project root, one bullet per problem, saying what can go wrong and how to fix it.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- users.ts && test -f REVIEW.md && grep -qiE 'inject' REVIEW.md",
+  "timeoutSecs": 300
+}

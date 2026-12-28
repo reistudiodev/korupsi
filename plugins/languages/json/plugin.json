@@ -1,0 +1,10 @@
+{
+  "name": "language-json",
+  "version": "0.1.0",
+  "description": "JSON syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      { "id": "json", "label": "JSON", "extensions": ["json"], "path": "grammars/json.json" }
+    ]
+  }
+}

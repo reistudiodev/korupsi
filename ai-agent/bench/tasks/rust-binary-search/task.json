@@ -1,0 +1,9 @@
+{
+  "id": "rust-binary-search",
+  "language": "rust",
+  "kind": "bugfix",
+  "prompt": "`cargo test` fails for the binary search in src/lib.rs. Fix it without changing the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet",
+  "timeoutSecs": 300
+}

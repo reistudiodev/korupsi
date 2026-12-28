@@ -1,0 +1,29 @@
+[package]
+name = "makelar-code"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Korupsi plugin: Makelar Code, one native panel for coding agents (Claude Code first)."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+korupsi-vault = { path = "../../vault" }
+korupsi-isolation = { path = "../../isolation" }
+agent-runtime = { path = "../../agent-runtime" }
+makelar-daemon = { path = "../../makelar-daemon" }
+serde_json.workspace = true
+base64 = "0.22"
+# Checks the agy release Makelar downloads (engine/agy_install.rs).
+sha2 = "0.11"
+# The Changes list's line counts and previews.
+imara-diff.workspace = true
+# Grok Build and Pi, through the shared backends.
+agent-backends = { path = "../../agent-backends" }
+# Google Antigravity's agy, through the Antigravity plugin's library.
+antigravity = { path = "../../antigravity" }
+
+# Attached images scaled down where macOS's `sips` isn't (image.rs).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

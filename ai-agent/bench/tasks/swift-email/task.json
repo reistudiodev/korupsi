@@ -1,0 +1,9 @@
+{
+  "id": "swift-email",
+  "language": "swift",
+  "kind": "bugfix",
+  "prompt": "`swift test` fails: the email check in Sources/Email/Email.swift accepts addresses it shouldn't. Fix it without changing the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- Tests && swift test",
+  "timeoutSecs": 600
+}

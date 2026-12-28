@@ -1,0 +1,28 @@
+{
+  "engine": "code",
+  "lineComments": ["//", "#"],
+  "stringDelimiters": ["\"", "'"],
+  "variablePrefix": "$",
+  "keywords": [
+    "abstract", "and", "array", "as", "break", "callable", "case", "catch", "class",
+    "clone", "const", "continue", "declare", "default", "die", "do", "echo", "else",
+    "elseif", "empty", "enddeclare", "endfor", "endforeach", "endif", "endswitch",
+    "endwhile", "enum", "eval", "exit", "extends", "false", "final", "finally",
+    "fn", "for", "foreach", "function", "global", "goto", "if", "implements",
+    "include", "include_once", "instanceof", "insteadof", "interface", "isset",
+    "list", "match", "namespace", "new", "null", "or", "print", "private",
+    "protected", "public", "readonly", "require", "require_once", "return",
+    "static", "switch", "throw", "trait", "true", "try", "use", "var", "while", "xor", "yield"
+  ],
+  "uppercaseIsType": true,
+
+  "blockComments": [["/*", "*/"]],
+  "brackets": [["{", "}"], ["[", "]"], ["(", ")"]],
+  "folding": { "strategy": "brackets", "blockComments": true },
+
+  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
+  "definitions": [
+    { "pattern": "\\bfunction\\s+(?<name>WORD)", "kind": "function" },
+    { "pattern": "\\b(?:abstract\\s+|final\\s+)?(?:class|interface|trait|enum)\\s+(?<name>WORD)", "kind": "class" }
+  ]
+}

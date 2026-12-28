@@ -1,0 +1,32 @@
+{
+  "name": "spreadsheet-reader",
+  "version": "0.1.0",
+  "agyVersion": "1.4.7",
+  "description": "Read CSV and Excel (.xlsx/.xls) files in a native table editor.",
+  "entry": "spreadsheet-reader",
+  "ui": {
+    "type": "declarative",
+    "title": "Sheets",
+    "icon": "tablecells"
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "spreadsheet-viewer",
+        "extensions": ["csv", "tsv", "xlsx", "xls", "xlsm", "xlsb"],
+        "title": "Spreadsheet Viewer"
+      }
+    ]
+  },
+  "permissions": {
+    "workspace": "read",
+    "editor": "read",
+    "reason": "Reads CSV and Excel files from the workspace and uses the editor file picker."
+  },
+  "limits": {
+    "memoryMb": 256,
+    "cpuSecs": 0,
+    "idleSecs": 0,
+    "openFiles": 64
+  }
+}

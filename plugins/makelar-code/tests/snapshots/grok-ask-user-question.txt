@@ -1,0 +1,11 @@
+user <grok-ask-user-question> images=0
+permission AskUserQuestion Allowed suggestions=false
+assistant streaming=false Thanks. 
+notice error=false Done
+--
+running=false
+session=01a18dc1-0d40-7572-ad0c-ad375254788d
+model=mock-1
+mode=manual
+cost_known=false
+mcp_servers=0

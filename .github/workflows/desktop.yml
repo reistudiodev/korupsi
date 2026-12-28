@@ -1,0 +1,73 @@
+# Windows/Linux/macOS tests and packaged installers for the Slint desktop app
+# and its shared Rust workspace crates.
+name: desktop
+
+on:
+  # Paused 2026-12-07: GitHub Actions minutes are ~90% used. Runs only by hand
+  # (Actions → desktop → Run workflow) or from release.yml. Uncomment to resume.
+  # push:
+  #   paths: ["rust-core/**", "apps/desktop/**", "plugin-host/**", "plugin-sdk/**", "plugins/**", "plugin-client/**", "git/**", "dap/**", "phone/**", "examples/**", "assets/brand/**", "assets/dmg/**", "scripts/build-desktop-*.sh", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+  # pull_request:
+  #   paths: ["rust-core/**", "apps/desktop/**", "plugin-host/**", "plugin-sdk/**", "plugins/**", "plugin-client/**", "git/**", "dap/**", "phone/**", "examples/**", "assets/brand/**", "assets/dmg/**", "scripts/build-desktop-*.sh", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - windows-latest
+          - windows-11-arm
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Add macOS targets for Universal binary
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      # The release scripts collect third-party licenses with cargo-about.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - name: "Linux dependencies (Slint: fonts, keyboard, X11/Wayland)"
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libwayland-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - run: cargo test -p editor_core
+      # On Linux this runs the sandbox tests under Landlock; on Windows under AppContainer.
+      - run: cargo test -p plugin-host
+      - run: cargo test -p korupsi_plugin_sdk
+      - run: cargo test -p korupsi-plugin-client -p korupsi-git -p korupsi-dap -p korupsi-phone
+      - run: cargo check -p makelar-code -p agent-backends -p antigravity --tests
+      - run: cargo test -p korupsi-desktop
+      # Korupsi Bot's harness tests drive engines that are /bin/sh scripts
+      # (harness/test_support.rs): run on Linux and macOS, built on Windows.
+      - name: Korupsi Bot tests
+        if: runner.os != 'Windows'
+        run: cargo test -p korupsi-bot
+      - name: Korupsi Bot tests (build only)
+        if: runner.os == 'Windows'
+        run: cargo check -p korupsi-bot --tests
+      - name: Package macOS Universal DMG
+        if: runner.os == 'macOS'
+        env:
+          UNIVERSAL: "1"
+        run: ./scripts/build-desktop-dmg.sh
+      - name: Package Linux / Windows release archive
+        if: runner.os != 'macOS'
+        shell: bash
+        run: ./scripts/build-desktop-package.sh
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: korupsi-editor-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.dmg
+          if-no-files-found: error

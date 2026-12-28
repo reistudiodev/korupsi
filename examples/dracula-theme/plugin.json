@@ -1,0 +1,10 @@
+{
+  "name": "dracula-theme",
+  "version": "0.1.0",
+  "contributes": {
+    "themes": [
+      { "id": "dracula", "label": "Dracula", "appearance": "dark", "path": "themes/dracula.json" },
+      { "id": "solarized-light", "label": "Solarized Light", "appearance": "light", "path": "themes/solarized-light.json" }
+    ]
+  }
+}

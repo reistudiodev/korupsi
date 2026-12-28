@@ -1,0 +1,9 @@
+{
+  "id": "rust-word-count",
+  "language": "rust",
+  "kind": "bugfix",
+  "prompt": "`cargo test` fails: word counting is wrong for some inputs. Fix src/lib.rs without changing the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet",
+  "timeoutSecs": 300
+}

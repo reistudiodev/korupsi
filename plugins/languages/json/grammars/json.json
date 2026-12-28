@@ -1,0 +1,9 @@
+{
+  "engine": "json",
+  "stringDelimiters": ["\""],
+  "jsonKeys": true,
+  "keywords": ["true", "false", "null"],
+
+  "brackets": [["{", "}"], ["[", "]"]],
+  "folding": { "strategy": "brackets" }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 434 360">
+  <defs>
+    <linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="66" y1="40" x2="234" y2="216"><stop offset="0" stop-color="#A855F7"/><stop offset="1" stop-color="#EC4899"/></linearGradient>
+  </defs>
+  <g transform="translate(83.2 0)">
+    <path fill="#0F0E17" d="M66 40h104a32 32 0 0 1 32 32v40H34V72a32 32 0 0 1 32-32z"/>
+    <path fill="#0F0E17" d="M34 144h168v40a32 32 0 0 1-32 32H66a32 32 0 0 1-32-32z"/>
+    <rect fill="url(#neon)" x="66" y="112" width="168" height="32"/>
+  </g>
+  <g transform="translate(20.0 218.8) scale(0.62)">
+    <g fill="#0F0E17">
+      <rect x="0" y="60" width="20" height="140"/>
+      <path d="M20 136L56 100H84L20 164Z"/>
+      <path d="M20 136L34 122L112 200H84Z"/>
+      <g transform="translate(-10 0)">
+        <path fill-rule="evenodd" d="M128 150a50 50 0 1 0 100 0a50 50 0 1 0-100 0ZM148 150a30 30 0 1 0 60 0a30 30 0 1 0-60 0Z"/>
+        <rect x="244" y="100" width="20" height="100"/>
+        <path d="M244 150A50 50 0 0 1 294 100H308V120H294A30 30 0 0 0 264 150Z"/>
+        <path d="M320 100V150A50 50 0 0 0 420 150V100H400V150A30 30 0 0 1 340 150V100Z"/>
+        <rect x="400" y="100" width="20" height="100"/>
+        <rect x="436" y="100" width="20" height="140"/>
+        <path fill-rule="evenodd" d="M436 150a50 50 0 1 0 100 0a50 50 0 1 0-100 0ZM456 150a30 30 0 1 0 60 0a30 30 0 1 0-60 0Z"/>
+        <rect x="626" y="100" width="20" height="100"/>
+        <rect x="626" y="64" width="20" height="20"/>
+        <path d="M610 130A30 30 0 1 0 583.14 159.84L581.05 139.95A10 10 0 1 1 590 130ZM550 170A30 30 0 1 0 576.86 140.16L578.95 160.05A10 10 0 1 1 570 170Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

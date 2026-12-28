@@ -1,0 +1,1 @@
+- `searchUsers` concatenates the visitor's `prefix` into the SQL string: SQL injection (`' OR 1=1 --` returns every user, worse can drop tables). Use a parameterized query and escape `%`/`_` in the LIKE pattern.

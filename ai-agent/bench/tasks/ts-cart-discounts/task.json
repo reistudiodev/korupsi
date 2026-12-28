@@ -1,0 +1,9 @@
+{
+  "id": "ts-cart-discounts",
+  "language": "typescript",
+  "kind": "feature",
+  "prompt": "Add discount codes to `total` in cart.ts as described in the comments of cart.test.ts, so the tests pass. Don't change the test file.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- cart.test.ts && node --test",
+  "timeoutSecs": 300
+}

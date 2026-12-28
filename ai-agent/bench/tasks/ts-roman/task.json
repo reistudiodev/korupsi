@@ -1,0 +1,9 @@
+{
+  "id": "ts-roman",
+  "language": "typescript",
+  "kind": "bugfix",
+  "prompt": "`node --test` fails: some numbers convert to the wrong Roman numeral. Fix roman.ts without changing the test file.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- roman.test.ts && node --test",
+  "timeoutSecs": 300
+}

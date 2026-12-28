@@ -1,0 +1,11 @@
+[package]
+name = "korupsi-git"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Git for the editor: runs the git command line and parses what it prints. Shared by the Slint app (and later macOS)."
+publish = false
+
+[dependencies]
+editor_core = { path = "../rust-core" }

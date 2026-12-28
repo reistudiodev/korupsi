@@ -1,0 +1,13 @@
+user <bash-always-allow> images=0
+tool Bash {"command":"touch one.txt","description":"Create one.txt file"} -> error=false (Bash completed with no output)
+permission Bash Expired suggestions=true
+tool Bash {"command":"touch two.txt","description":"Create two.txt file"} -> error=false (Bash completed with no output)
+assistant streaming=false Done.
+notice error=false Done · 5.9s · 83.8k in / 163 out · $0.0040
+--
+running=false
+session=00000000-0000-4000-8000-000000000001
+model=claude-haiku-5-5
+mode=manual
+cost_known=true
+mcp_servers=14

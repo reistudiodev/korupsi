@@ -1,0 +1,12 @@
+diff --git a/src/parse/line-counter.ts b/src/parse/line-counter.ts
+index 633eaa1..495d7b6 100644
+--- a/src/parse/line-counter.ts
++++ b/src/parse/line-counter.ts
+@@ -28,6 +28,6 @@ export class LineCounter {
+     if (this.lineStarts[low] === offset) return { line: low + 1, col: 1 }
+     if (low === 0) return { line: 0, col: offset }
+     const start = this.lineStarts[low - 1]
+-    return { line: low, col: offset - start + 1 }
++    return { line: low, col: offset - start }
+   }
+ }

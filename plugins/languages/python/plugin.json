@@ -1,0 +1,10 @@
+{
+  "name": "language-python",
+  "version": "0.1.0",
+  "description": "Python syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      { "id": "python", "label": "Python", "extensions": ["py", "pyw"], "path": "grammars/python.json" }
+    ]
+  }
+}

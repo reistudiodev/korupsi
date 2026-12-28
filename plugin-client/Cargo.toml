@@ -1,0 +1,16 @@
+[package]
+name = "korupsi-plugin-client"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "The editor's side of plugin-host: start it, spawn plugins, route messages. Shared by the Slint app (and later macOS)."
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+editor_core = { path = "../rust-core" }
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+trash = "5"

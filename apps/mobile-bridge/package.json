@@ -1,0 +1,17 @@
+{
+  "name": "korupsi-mobile-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs on the Mac: pairs Korupsi Mobile over the local network (QR) and forwards Claude Code and shell commands.",
+  "bin": {
+    "korupsi-bridge": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.22.2"
+  }
+}

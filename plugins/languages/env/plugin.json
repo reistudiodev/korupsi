@@ -1,0 +1,16 @@
+{
+  "name": "language-env",
+  "version": "0.1.0",
+  "description": "Syntax highlighting for .env files (.env, .env.local, .env.production…).",
+  "contributes": {
+    "languages": [
+      {
+        "id": "env",
+        "label": "Environment Variables",
+        "extensions": ["env"],
+        "filenames": [".env"],
+        "path": "grammars/env.json"
+      }
+    ]
+  }
+}

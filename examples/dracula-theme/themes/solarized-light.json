@@ -1,0 +1,27 @@
+{
+  "colors": {
+    "editor.background": "#FDF6E3",
+    "editor.foreground": "#586E75",
+    "sidebar.background": "#EEE8D5",
+    "rail.background": "#E6DFCB",
+    "tab.activeBackground": "#E6DFCB",
+    "input.background": "#FDF6E3",
+    "border": "#DDD6C1",
+    "border.active": "#93A1A1",
+    "text.secondary": "#657B83",
+    "text.muted": "#93A1A1",
+    "accent": "#268BD2",
+    "status.success": "#859900"
+  },
+  "tokens": {
+    "keyword": "#859900",
+    "type": "#B58900",
+    "string": "#2AA198",
+    "comment": "#93A1A1",
+    "number": "#D33682",
+    "function": "#268BD2",
+    "attribute": "#CB4B16",
+    "variable": "#6C71C4",
+    "heading": "#CB4B16"
+  }
+}

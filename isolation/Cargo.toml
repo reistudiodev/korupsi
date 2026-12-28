@@ -1,0 +1,20 @@
+[package]
+name = "korupsi-isolation"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Container & microVM isolation runtime, safe ingest, UDS egress proxy, and orphan reaper for Korupsi Isolation Mode."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../plugin-sdk" }
+korupsi-net-bridge = { path = "net-bridge" }
+serde.workspace = true
+serde_json.workspace = true
+tar = "0.4"
+thiserror = "2"
+getrandom = "0.3"
+sha2 = "0.11"
+base64 = "0.22"
+agent-backends = { path = "../agent-backends" }

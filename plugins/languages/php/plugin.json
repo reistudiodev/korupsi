@@ -1,0 +1,15 @@
+{
+  "name": "language-php",
+  "version": "0.1.0",
+  "description": "PHP syntax highlighting for the code editor.",
+  "contributes": {
+    "languages": [
+      {
+        "id": "php",
+        "label": "PHP",
+        "extensions": ["php", "phtml", "php5", "php7", "php8"],
+        "path": "grammars/php.json"
+      }
+    ]
+  }
+}

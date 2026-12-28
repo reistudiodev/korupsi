@@ -1,0 +1,14 @@
+diff --git a/packages/coding-agent/package.json b/packages/coding-agent/package.json
+index e0955b0..739481f 100644
+--- a/packages/coding-agent/package.json
++++ b/packages/coding-agent/package.json
+@@ -4,7 +4,8 @@
+ 	"description": "Coding agent CLI with read, bash, edit, write tools and session management",
+ 	"type": "module",
+ 	"piConfig": {
+-		"configDir": ".pi"
++		"name": "makelar",
++		"configDir": ".makelar"
+ 	},
+ 	"bin": {
+ 		"pi": "dist/bundle/cli.js"

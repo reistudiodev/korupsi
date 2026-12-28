@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Korupsi</title>
+  <defs>
+    <linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="66" y1="40" x2="234" y2="216"><stop offset="0" stop-color="#A855F7"/><stop offset="1" stop-color="#EC4899"/></linearGradient>
+  </defs>
+  <g transform="translate(-36.69 -29.31) scale(1.229)">
+    <path fill="#0F0E17" d="M66 40h104a32 32 0 0 1 32 32v40H34V72a32 32 0 0 1 32-32z"/>
+    <path fill="#0F0E17" d="M34 144h168v40a32 32 0 0 1-32 32H66a32 32 0 0 1-32-32z"/>
+    <rect fill="url(#neon)" x="66" y="112" width="168" height="32"/>
+  </g>
+</svg>

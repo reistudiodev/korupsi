@@ -1,0 +1,25 @@
+{
+  "name": "korupsi-bot",
+  "version": "0.1.0",
+  "description": "Korupsi Bot: local-first multi-agent roster with Chief of Staff delegation, reusable skills, persistent memory, and team.md playbooks.",
+  "entry": "korupsi-bot",
+  "activationEvents": ["onPanel"],
+  "ui": {
+    "type": "declarative",
+    "panel": "inspector",
+    "title": "Korupsi Bot",
+    "icon": "person.3",
+    "logo": "assets/logo.png"
+  },
+  "permissions": {
+    "fullAccess": true,
+    "editor": "edit",
+    "reason": "Korupsi Bot runs your local AI agent CLIs (Claude Code, Codex, Grok Build, Antigravity, or custom CLIs) across your chosen folders. Every risky action and inter-bot delegation is gated by inline approval cards. Editor access lets you open SOUL.md/MEMORY.md and review proposed diffs."
+  },
+  "limits": {
+    "memoryMb": 2048,
+    "cpuSecs": 0,
+    "idleSecs": 0,
+    "openFiles": 4096
+  }
+}

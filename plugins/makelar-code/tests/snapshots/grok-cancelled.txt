@@ -1,0 +1,9 @@
+user <grok-cancelled> images=0
+notice error=true Stopped.
+--
+running=false
+session=01a18dc0-7c45-7883-9fc3-5f9b574e9daf
+model=mock-1
+mode=manual
+cost_known=false
+mcp_servers=0

@@ -1,0 +1,9 @@
+{
+  "id": "rust-config-error",
+  "language": "rust",
+  "kind": "feature",
+  "prompt": "The tests expect a `ConfigError` enum (see tests/config.rs) instead of String errors. Change src/lib.rs to provide it, including a Display impl with the messages the tests expect. Don't change the tests or add dependencies.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet",
+  "timeoutSecs": 300
+}

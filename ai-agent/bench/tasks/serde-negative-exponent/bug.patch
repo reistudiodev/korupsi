@@ -1,0 +1,13 @@
+diff --git a/src/de.rs b/src/de.rs
+index d353b2d..3eb21da 100644
+--- a/src/de.rs
++++ b/src/de.rs
+@@ -579,7 +579,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
+             }
+             b'-' => {
+                 self.eat_char();
+-                false
++                true
+             }
+             _ => true,
+         };

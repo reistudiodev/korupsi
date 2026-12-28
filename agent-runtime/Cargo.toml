@@ -1,0 +1,29 @@
+[package]
+name = "agent-runtime"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Shared multi-engine AI coding agent runtime (Claude Code, Grok Build ACP, Antigravity, Codex CLI, Custom CLI) for Korupsi plugins."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../plugin-sdk" }
+korupsi-isolation = { path = "../isolation" }
+agent-backends = { path = "../agent-backends" }
+korupsi-browser = { path = "../browser" }
+antigravity = { path = "../antigravity" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+ignore = { workspace = true }
+base64 = "0.22"
+# HMAC-SHA256 of GitHub webhook deliveries (webhooks.rs).
+sha2 = "0.11"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+
+[dev-dependencies]
+# A real Connect Phone bridge to link with (linked.rs tests).
+korupsi-phone = { path = "../phone" }

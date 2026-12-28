@@ -1,0 +1,25 @@
+{
+  "engine": "code",
+  "lineComments": ["#"],
+  "stringDelimiters": ["\"", "'"],
+  "annotationPrefix": "@",
+  "keywords": [
+    "and", "as", "assert", "async", "await", "break", "class", "continue", "def",
+    "del", "elif", "else", "except", "False", "finally", "for", "from", "global",
+    "if", "import", "in", "is", "lambda", "None", "nonlocal", "not", "or", "pass",
+    "raise", "return", "True", "try", "while", "with", "yield", "self", "cls"
+  ],
+  "types": [
+    "int", "float", "str", "bool", "list", "dict", "set", "tuple", "bytes",
+    "object", "Exception", "type", "range", "enumerate", "zip", "map", "filter"
+  ],
+  "uppercaseIsType": true,
+
+  "folding": { "strategy": "indent" },
+
+  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
+  "definitions": [
+    { "pattern": "^[ \\t]*(?:async\\s+)?def\\s+(?<name>WORD)", "kind": "function" },
+    { "pattern": "^[ \\t]*class\\s+(?<name>WORD)", "kind": "class" }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "rust-dedupe-validation",
+  "language": "rust",
+  "kind": "refactor",
+  "prompt": "src/lib.rs repeats the same name validation in three functions. Move it into one helper that all three use, keeping behavior the same. The tests must still pass; don't change them.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet && test \"$(grep -c 'must not be empty' src/lib.rs)\" -eq 1",
+  "timeoutSecs": 300
+}

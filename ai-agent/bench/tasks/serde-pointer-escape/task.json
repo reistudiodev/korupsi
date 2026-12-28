@@ -1,0 +1,13 @@
+{
+  "id": "serde-pointer-escape",
+  "language": "rust",
+  "kind": "nav-bugfix",
+  "prompt": "In this serde_json checkout, `Value::pointer` can't find object keys that contain a `/`, which a JSON Pointer writes as `~1` (RFC 6901): `/a~1b` returns None. `cargo test --test test` shows it. Find the cause and fix it without changing the tests.",
+  "repo": ".cache/bench-repos/json",
+  "source": "https://github.com/serde-rs/json.git",
+  "commit": "8c535a260ce561eaab4111aafc29038eb9f77ff3",
+  "patch": "bug.patch",
+  "setup": "cargo test -q --test test --no-run",
+  "check": "git diff --quiet HEAD -- tests && cargo test -q --test test",
+  "timeoutSecs": 900
+}

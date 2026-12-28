@@ -1,0 +1,16 @@
+[package]
+name = "image-viewer"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Korupsi plugin: view images and SVG files, with SVG code and preview side by side."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+serde_json.workspace = true
+# Reads only the first bytes of a file for its size and format.
+imagesize = "0.13"
+# Decodes very large images once, to write a smaller copy the app shows.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }

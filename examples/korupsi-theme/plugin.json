@@ -1,0 +1,27 @@
+{
+  "name": "korupsi-theme",
+  "version": "1.0.0",
+  "description": "Signature Korupsi color themes for the code editor.",
+  "contributes": {
+    "themes": [
+      {
+        "id": "korupsi-dark",
+        "label": "Korupsi Dark",
+        "appearance": "dark",
+        "path": "themes/korupsi-dark.json"
+      },
+      {
+        "id": "korupsi-neon",
+        "label": "Korupsi Neon",
+        "appearance": "dark",
+        "path": "themes/korupsi-neon.json"
+      },
+      {
+        "id": "korupsi-light",
+        "label": "Korupsi Light",
+        "appearance": "light",
+        "path": "themes/korupsi-light.json"
+      }
+    ]
+  }
+}

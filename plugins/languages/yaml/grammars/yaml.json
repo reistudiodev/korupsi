@@ -1,0 +1,15 @@
+{
+  "engine": "config",
+  "lineComments": ["#"],
+  "commentNeedsWhitespace": true,
+  "stringDelimiters": ["\"", "'"],
+  "keywords": [
+    "true", "false", "True", "False", "TRUE", "FALSE",
+    "yes", "no", "on", "off", "null", "Null", "NULL"
+  ],
+
+  "keySeparators": [":"],
+  "keyPrefixes": ["- "],
+
+  "folding": { "strategy": "indent" }
+}

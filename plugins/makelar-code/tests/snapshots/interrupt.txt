@@ -1,0 +1,10 @@
+user <interrupt> images=0
+assistant streaming=false 1⏎2⏎3⏎4⏎5⏎6⏎7⏎8⏎9⏎10⏎11⏎12⏎13⏎14⏎15⏎16⏎17⏎18⏎19⏎20⏎21⏎22⏎23⏎24⏎25⏎26⏎27⏎28⏎29⏎30…
+notice error=true Claude stopped with an error.
+--
+running=false
+session=00000000-0000-4000-8000-000000000001
+model=claude-haiku-5-5
+mode=manual
+cost_known=false
+mcp_servers=23

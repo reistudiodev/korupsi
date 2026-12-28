@@ -1,0 +1,17 @@
+[package]
+name = "korupsi-lsp"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Language Server Protocol client: starts language servers per project, keeps documents in sync, and carries diagnostics, completion, hover and navigation. UI-agnostic (the Slint app now, macOS later)."
+publish = false
+
+[dependencies]
+serde.workspace = true
+# The documents' text, as the editor holds it (a cheap snapshot per change).
+ropey.workspace = true
+serde_json.workspace = true
+# The base protocol's framing (Content-Length + JSON) and process helpers
+# are the Debug Adapter Protocol's too.
+korupsi-dap = { path = "../dap" }

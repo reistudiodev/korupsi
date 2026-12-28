@@ -1,0 +1,13 @@
+user <queued-message> images=0
+assistant streaming=false Rivers are the planet's great arteries, carrying water from mountain springs and…
+notice error=false Done · 3.2s · 25.5k in / 287 out · $0.0028
+thought finished=true
+assistant streaming=false **The Lifeblood of the Land: How Rivers Shape Our World**
+notice error=false Done · 2.1s · 29.2k in / 133 out · $0.0061
+--
+running=false
+session=00000000-0000-4000-8000-000000000001
+model=claude-haiku-5-5
+mode=manual
+cost_known=true
+mcp_servers=23

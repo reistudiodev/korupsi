@@ -1,0 +1,24 @@
+[package]
+name = "korupsi-bot"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Korupsi plugin: Korupsi Bot, a local-first multi-agent roster, Chief of Staff delegation, skills library, and team.md playbooks."
+publish = false
+
+[dependencies]
+korupsi_plugin_sdk = { path = "../../plugin-sdk" }
+agent-runtime = { path = "../../agent-runtime" }
+agent-backends = { path = "../../agent-backends" }
+antigravity = { path = "../../antigravity" }
+korupsi-phone = { path = "../../phone" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.11"
+base64 = "0.22"
+getrandom = "0.4"
+# The bots' secret vault (store/vault.rs): XChaCha20-Poly1305.
+chacha20poly1305 = "0.11"
+# Automations: clock times and days in this computer's time zone (daylight saving included).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

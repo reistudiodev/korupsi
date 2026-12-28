@@ -1,0 +1,9 @@
+{
+  "id": "rust-lru-cache",
+  "language": "rust",
+  "kind": "bugfix",
+  "prompt": "The LRU cache in src/lib.rs evicts the wrong entry, so `cargo test` fails. Fix it without changing the tests.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- tests && cargo test --quiet",
+  "timeoutSecs": 300
+}

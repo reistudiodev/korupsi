@@ -1,0 +1,10 @@
+user <resume> images=0
+assistant streaming=false I gave you 391 for 17 times 23.
+notice error=false Done · 2.3s · 26.1k in / 17 out · $0.0029
+--
+running=false
+session=00000000-0000-4000-8000-000000000001
+model=claude-haiku-5-5
+mode=manual
+cost_known=true
+mcp_servers=23

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 1320 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#fbf9ff"/>
+      <stop offset="1" stop-color="#efe8fb"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#b14cf2" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#b14cf2" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e5468f" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#e5468f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b14cf2"/>
+      <stop offset="1" stop-color="#ff5c9a"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#5b3f8f" fill-opacity="0.10"/>
+    </pattern>
+  </defs>
+  <rect width="1320" height="800" fill="url(#bg)"/>
+  <rect width="1320" height="800" fill="url(#dots)"/>
+  <circle cx="360" cy="440" r="250" fill="url(#glowA)"/>
+  <circle cx="960" cy="440" r="250" fill="url(#glowB)"/>
+  <text x="660" y="128" text-anchor="middle" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif" font-size="58" font-weight="700" fill="#1c1530" letter-spacing="-0.5">Korupsi Editor</text>
+  <text x="660" y="178" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif" font-size="26" fill="#6b5f8c">Drag to Applications to install</text>
+  <!-- The way in: from the app to Applications. -->
+  <path d="M 520 440 C 600 360, 720 360, 794 434" fill="none" stroke="url(#arrow)" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 22"/>
+  <path d="M 766 434 L 800 440 L 794 406" fill="none" stroke="#ff5c9a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="660" y="760" text-anchor="middle" font-family="-apple-system, 'SF Pro Text', sans-serif" font-size="20" fill="#9a91b5">A fast, native code editor with Claude Code built in</text>
+</svg>

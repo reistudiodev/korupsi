@@ -1,0 +1,14 @@
+<!doctype html><html><head><link rel="stylesheet" href="style.css"><style>
+.phone.c { left: 50%; top: 70px; transform: translateX(-50%); z-index: 3; }
+.phone.l { left: 50%; top: 150px; transform: translateX(-50%) translateX(-430px) rotate(-6deg); z-index: 2; opacity: .96; }
+.phone.r { left: 50%; top: 150px; transform: translateX(-50%) translateX(430px) rotate(6deg); z-index: 2; opacity: .96; }
+.phone.ll { left: 50%; top: 260px; transform: translateX(-50%) translateX(-830px) rotate(-10deg); z-index: 1; opacity: .7; }
+.phone.rr { left: 50%; top: 260px; transform: translateX(-50%) translateX(830px) rotate(10deg); z-index: 1; opacity: .7; }
+body::after { content: ""; position: absolute; inset: auto 0 0 0; height: 260px; background: linear-gradient(transparent, #0B0B12 85%); z-index: 4; }
+</style></head><body>
+<div class="phone ll"><img src="03-folders-screen.png"></div>
+<div class="phone l"><img src="02-terminal-screen.png"></div>
+<div class="phone c"><img src="01-ai-chat-screen.png"></div>
+<div class="phone r"><img src="04-pair-screen.png"></div>
+<div class="phone rr"><img src="02-terminal-screen.png"></div>
+</body></html>

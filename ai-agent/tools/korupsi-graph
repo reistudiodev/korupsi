@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// korupsi-graph: a few code-graph questions answered in a few lines, so the
+// agent can find code without reading whole files. Backed by
+// code-review-graph (MIT, https://github.com/tirth8205/code-review-graph)
+// over its MCP server; the graph lives in .code-review-graph/ at the repo
+// root and is built on first use.
+//
+//   korupsi-graph find <name>         where a function/class/type is defined
+//   korupsi-graph callers <name>      who calls it
+//   korupsi-graph callees <name>      what it calls
+//   korupsi-graph tests <name>        tests that cover it
+//   korupsi-graph impact <file>...    what a change to these files can affect
+
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { relative, resolve } from "node:path";
+
+const MAX = 15;
+const USAGE = `usage: korupsi-graph <find|callers|callees|tests> <name>
+       korupsi-graph impact <file>...`;
+
+const [command, ...rest] = process.argv.slice(2);
+const PATTERNS = { callers: "callers_of", callees: "callees_of", tests: "tests_for" };
+if (!command || rest.length === 0 || !["find", "impact", ...Object.keys(PATTERNS)].includes(command)) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
+const root = repoRoot();
+if (!existsSync(resolve(root, ".code-review-graph"))) {
+  const built = spawnSync("code-review-graph", ["build"], { cwd: root, stdio: "ignore" });
+  if (built.status !== 0) fail("couldn't build the code graph (is code-review-graph installed?)");
+}
+
+// Its own process group: `code-review-graph` is a launcher that starts a
+// Python server, and killing only the launcher would leave that running.
+const server = spawn("code-review-graph", ["serve"], { cwd: root, stdio: ["pipe", "pipe", "ignore"], detached: true });
+server.on("error", () => fail("couldn't start code-review-graph"));
+const pending = new Map();
+let buffer = "";
+server.stdout.on("data", (chunk) => {
+  buffer += chunk;
+  let nl;
+  while ((nl = buffer.indexOf("\n")) >= 0) {
+    const line = buffer.slice(0, nl);
+    buffer = buffer.slice(nl + 1);
+    let msg;
+    try { msg = JSON.parse(line); } catch { continue; }
+    pending.get(msg.id)?.(msg);
+    pending.delete(msg.id);
+  }
+});
+
+let nextId = 1;
+function rpc(method, params) {
+  const id = nextId++;
+  server.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  return new Promise((res) => pending.set(id, res));
+}
+
+async function tool(name, args) {
+  const reply = await rpc("tools/call", { name, arguments: args });
+  const text = reply.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+  try { return JSON.parse(text); } catch { return { status: "error", summary: text || reply.error?.message }; }
+}
+
+try {
+  await rpc("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "korupsi-graph", version: "1" } });
+  server.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+  if (command === "find") await find(rest.join(" "));
+  else if (command === "impact") await impact(rest);
+  else await query(PATTERNS[command], rest.join(" "));
+} finally {
+  try { process.kill(-server.pid, "SIGKILL"); } catch {}
+  process.exit(0);
+}
+
+async function find(name) {
+  const r = await tool("semantic_search_nodes_tool", { query: name, limit: MAX });
+  const rows = (r.results ?? []).filter((n) => n.kind !== "File");
+  if (rows.length === 0) return console.log(`no definition matches "${name}"`);
+  // Exact names first: the search is fuzzy.
+  rows.sort((a, b) => (b.name === name) - (a.name === name));
+  for (const n of rows) console.log(`${kind(n)} ${n.name}${n.params ?? ""}  ${where(n)}`);
+}
+
+async function query(pattern, name) {
+  let r = await tool("query_graph_tool", { pattern, target: name });
+  if (r.status === "ambiguous") {
+    // Prefer the candidate whose name is exactly what was asked.
+    const exact = (r.candidates ?? []).filter((c) => c.name === name);
+    if (exact.length !== 1) {
+      console.log(`"${name}" is ambiguous; ask about one of:`);
+      for (const c of (r.candidates ?? []).slice(0, MAX)) console.log(`  ${c.name}  ${where(c)}`);
+      return;
+    }
+    r = await tool("query_graph_tool", { pattern, target: exact[0].qualified_name });
+  }
+  if (r.status !== "ok") return console.log(r.summary ?? `nothing found for "${name}"`);
+  // A function called three times is one caller/callee, not three lines.
+  const lines = [...new Set((r.results ?? []).map((n) => `${kind(n)} ${n.kind === "File" ? rel(n.file_path) : n.name}  ${where(n)}`))];
+  if (lines.length === 0) return console.log(`none found for "${name}"`);
+  for (const line of lines.slice(0, MAX)) console.log(line);
+  if (lines.length > MAX) console.log(`… ${lines.length - MAX} more`);
+}
+
+async function impact(files) {
+  const r = await tool("get_impact_radius_tool", { changed_files: files, max_depth: 2 });
+  if (r.status && r.status !== "ok") return console.log(r.summary ?? "no impact data");
+  const filesHit = r.impacted_files ?? [];
+  console.log(`${filesHit.length} other file(s) depend on ${files.join(", ")}${filesHit.length ? ":" : ""}`);
+  for (const f of filesHit.slice(0, MAX)) console.log(`  ${rel(f)}`);
+  if (filesHit.length > MAX) console.log(`  … ${filesHit.length - MAX} more files`);
+}
+
+function kind(n) {
+  return { Function: "fn", Class: "class", Type: "type", Test: "test", File: "file" }[n.kind] ?? (n.kind ?? "").toLowerCase();
+}
+
+function where(n) {
+  const path = rel(n.file_path ?? "");
+  return n.line_start ? `${path}:${n.line_start}${n.line_end && n.line_end !== n.line_start ? `-${n.line_end}` : ""}` : path;
+}
+
+function rel(path) {
+  return path ? relative(root, path) || path : "";
+}
+
+function repoRoot() {
+  const git = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  return git.status === 0 ? git.stdout.trim() : process.cwd();
+}
+
+function fail(message) {
+  console.error(`korupsi-graph: ${message}`);
+  process.exit(1);
+}

@@ -1,0 +1,19 @@
+diff --git a/src/schema/yaml-1.1/merge.ts b/src/schema/yaml-1.1/merge.ts
+index eb6d12d..28f3268 100644
+--- a/src/schema/yaml-1.1/merge.ts
++++ b/src/schema/yaml-1.1/merge.ts
+@@ -72,11 +72,9 @@ function mergeValue(
+   for (const [key, value] of srcIter) {
+     const reviverSource = ctx.reviverSources?.get(srcMap)?.get(key)
+     if (map instanceof Map) {
+-      if (!map.has(key)) {
+-        map.set(key, value)
+-        ctx.setSource(map, key, reviverSource)
+-      }
+-    } else if (!Object.prototype.hasOwnProperty.call(map, key)) {
++      map.set(key, value)
++      ctx.setSource(map, key, reviverSource)
++    } else {
+       if (
+         map.constructor !== Object ||
+         key === '__proto__' ||

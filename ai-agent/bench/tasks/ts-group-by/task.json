@@ -1,0 +1,9 @@
+{
+  "id": "ts-group-by",
+  "language": "typescript",
+  "kind": "feature",
+  "prompt": "Implement the generic `groupBy` in group-by.ts so the tests pass. Don't change the test file.",
+  "fixture": "fixture",
+  "check": "git diff --quiet HEAD -- group-by.test.ts && node --test",
+  "timeoutSecs": 300
+}

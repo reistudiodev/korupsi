@@ -1,0 +1,19 @@
+{
+  "name": "native-chat",
+  "version": "0.1.0",
+  "entry": "native-chat",
+  "activationEvents": [
+    "onPanel"
+  ],
+  "ui": {
+    "type": "declarative",
+    "panel": "inspector",
+    "title": "Native Chat"
+  },
+  "permissions": {
+    "workspace": "read",
+    "network": {
+      "allowed": false
+    }
+  }
+}

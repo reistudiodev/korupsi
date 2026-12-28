@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Nothing but this plugin's own files; no network, no inline script. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="log" aria-live="polite">
+    <p class="empty" id="empty">Messages you send appear here.</p>
+  </main>
+  <form id="composer">
+    <textarea id="input" rows="1" placeholder="Message" aria-label="Message" autofocus></textarea>
+    <button type="submit" id="send" disabled>Send</button>
+  </form>
+  <script src="app.js"></script>
+</body>
+</html>
