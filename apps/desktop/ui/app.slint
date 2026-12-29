@@ -8998,6 +8998,37 @@ export component AppWindow inherits Window {
                                     event.modifiers.shift, event.modifiers.alt)
                                     ? EventResult.accept : EventResult.reject
                             }
+                            // Inside `editor-focus` so its capture-key-pressed sees Return,
+                            // Backspace and the arrows before this TextInput eats them.
+                            // Before the TouchArea, so under it: it sits at the caret, where
+                            // a double-click's second press lands, and must not take it.
+                            // The text input at the caret: holds the keyboard focus so the
+                            // system turns its input method on (and puts the candidate
+                            // window here); draws the text being composed over the line;
+                            // committed text moves into the document and the input empties.
+                            Rectangle {
+                                x: root.gutter + 8px + (root.cursor-col - root.editor-first-col) * root.cell-width;
+                                y: max(0, root.cursor-row) * Theme.line-height - root.editor-scroll-px;
+                                width: ime.preferred-width;
+                                height: Theme.line-height;
+                                ime := TextInput {
+                                    width: max(2px, self.preferred-width);
+                                    height: parent.height;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    font-family: root.mono-font;
+                                    font-size: Theme.font-size;
+                                    color: Theme.text;
+                                    selection-background-color: transparent;
+                                    text-cursor-width: 0px;
+                                    edited => {
+                                        if (self.text != "") {
+                                            root.editor-text(self.text);
+                                            self.text = "";
+                                        }
+                                    }
+                                }
+                            }
                             TouchArea {
                                 mouse-cursor: text;
                                 pointer-event(event) => {
@@ -9053,35 +9084,6 @@ export component AppWindow inherits Window {
                                         root.editor-hscroll-rest -= ceil(root.editor-hscroll-rest / root.cell-width) * root.cell-width;
                                     }
                                     EventResult.accept
-                                }
-                            }
-                            // Inside `editor-focus` so its capture-key-pressed sees Return,
-                            // Backspace and the arrows before this TextInput eats them.
-                            // The text input at the caret: holds the keyboard focus so the
-                            // system turns its input method on (and puts the candidate
-                            // window here); draws the text being composed over the line;
-                            // committed text moves into the document and the input empties.
-                            Rectangle {
-                                x: root.gutter + 8px + (root.cursor-col - root.editor-first-col) * root.cell-width;
-                                y: max(0, root.cursor-row) * Theme.line-height - root.editor-scroll-px;
-                                width: ime.preferred-width;
-                                height: Theme.line-height;
-                                ime := TextInput {
-                                    width: max(2px, self.preferred-width);
-                                    height: parent.height;
-                                    vertical-alignment: center;
-                                    single-line: true;
-                                    font-family: root.mono-font;
-                                    font-size: Theme.font-size;
-                                    color: Theme.text;
-                                    selection-background-color: transparent;
-                                    text-cursor-width: 0px;
-                                    edited => {
-                                        if (self.text != "") {
-                                            root.editor-text(self.text);
-                                            self.text = "";
-                                        }
-                                    }
                                 }
                             }
                         }

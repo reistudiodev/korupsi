@@ -418,7 +418,7 @@ impl State {
     fn count_click(&mut self, line: usize, col: usize) -> u8 {
         let now = Instant::now();
         let clicks = match self.last_press {
-            Some((at, l, c, n)) if now - at < Duration::from_millis(450) && l == line && c.abs_diff(col) <= 1 => n % 3 + 1,
+            Some((at, l, c, n)) if now - at < Duration::from_millis(500) && l == line && c.abs_diff(col) <= 1 => n % 3 + 1,
             _ => 1,
         };
         self.last_press = Some((now, line, col, clicks));

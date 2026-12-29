@@ -1011,3 +1011,36 @@ fn sidebar_conversations_drag_and_pick() {
     w.dispatch_event(WindowEvent::PointerReleased { position: p, button: PointerEventButton::Left });
     assert_eq!(*opened.borrow(), ["open_session:b"]);
 }
+
+/// The text input at the caret lies under the editor's click area: a
+/// double-click's second press, which lands right on the caret, still
+/// reaches the editor (it used to go to the input, so no word was selected).
+#[test]
+fn a_press_on_the_caret_reaches_the_editor() {
+    use i_slint_backend_testing::ElementHandle;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let dir = scratch("caret-press");
+    std::fs::write(dir.join("a.txt"), "an example word\n").unwrap();
+    let (app, state) = app(&dir);
+    state.borrow_mut().open_file(&dir.join("a.txt"));
+    app.window().set_size(slint::LogicalSize::new(1000.0, 700.0));
+    app.show().unwrap();
+    refresh_editor(&app, &state.borrow());
+    app.set_cursor_row(0);
+    app.set_cursor_col(5);
+    let presses = Rc::new(RefCell::new(Vec::new()));
+    let p = presses.clone();
+    app.on_editor_press(move |row, col, _, _| p.borrow_mut().push((row, col)));
+    let Some(ime) = ElementHandle::find_by_element_id(&app, "AppWindow::ime").next() else {
+        eprintln!("skipped: element ids need SLINT_EMIT_DEBUG_INFO=1");
+        return;
+    };
+    let (at, size) = (ime.absolute_position(), ime.size());
+    assert!(size.width > 0.0 && size.height > 0.0, "the input is laid out");
+    let p = slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+    let w = app.window();
+    w.dispatch_event(WindowEvent::PointerMoved { position: p });
+    w.dispatch_event(WindowEvent::PointerPressed { position: p, button: PointerEventButton::Left });
+    w.dispatch_event(WindowEvent::PointerReleased { position: p, button: PointerEventButton::Left });
+    assert_eq!(presses.borrow().len(), 1, "the press on the caret went to the editor");
+}

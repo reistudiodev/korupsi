@@ -43,6 +43,9 @@ pub struct Editor {
     find_invalid: bool,
     /// Column the caret keeps when moving up and down through short lines.
     goal_col: Option<usize>,
+    /// The word (or line, with `true`) a double- or triple-click selected:
+    /// dragging after it grows the selection by whole words or lines.
+    drag_unit: Option<(usize, usize, bool)>,
     pub first_line: usize,
     /// Wheel/trackpad travel past `first_line` not yet a whole line (logical
     /// px), and the top line it is for: any other scroll drops it.
@@ -123,6 +126,7 @@ impl Editor {
             find_opts: FindOptions::default(),
             find_invalid: false,
             goal_col: None,
+            drag_unit: None,
             first_line: 0,
             scroll_px: (0, 0.0),
             visible: 30,
@@ -465,16 +469,25 @@ impl Editor {
         self.anchor = if extend { Some(self.anchor.unwrap_or(self.cursor)) } else { None };
         self.cursor = at;
         self.goal_col = None;
+        self.drag_unit = None;
     }
 
     /// Mouse dragged with the button down: select from where it went down.
+    /// After a double- or triple-click it selects whole words or lines, and
+    /// never less than the one clicked (a jitter mid-click must not shrink it).
     pub fn drag(&mut self, line: usize, col: usize) {
         let rope = self.rope();
         let line = line.min(rope.len_lines().saturating_sub(1));
+        let at = self.snap(char_at_col(&rope, line, col));
+        if let Some((a, b, lines)) = self.drag_unit {
+            let (from, to) = if lines { line_range(&rope, line) } else { word_range(&rope, at).unwrap_or((at, at)) };
+            (self.anchor, self.cursor) = if from < a { (Some(b), from) } else { (Some(a), to.max(b)) };
+            return self.reveal();
+        }
         if self.anchor.is_none() {
             self.anchor = Some(self.cursor);
         }
-        self.cursor = self.snap(char_at_col(&rope, line, col));
+        self.cursor = at;
         self.reveal();
     }
 
@@ -514,28 +527,19 @@ impl Editor {
     /// Double-click: selects the word (or run of spaces or punctuation) there.
     pub fn select_word_at(&mut self, line: usize, col: usize) {
         self.press(line, col, false);
-        let rope = self.rope();
-        let (mut a, mut b) = (self.cursor, self.cursor);
-        let class_here = |i: usize| (i < rope.len_chars()).then(|| class(rope.char(i))).filter(|k| *k != Class::Break);
-        // Prefer the char right of the click, then the one left of it.
-        let Some(k) = class_here(a).or_else(|| a.checked_sub(1).and_then(class_here)) else { return };
-        while a > 0 && class(rope.char(a - 1)) == k {
-            a -= 1;
-        }
-        while b < rope.len_chars() && class(rope.char(b)) == k {
-            b += 1;
-        }
+        let Some((a, b)) = word_range(&self.rope(), self.cursor) else { return };
         self.anchor = Some(a);
         self.cursor = b;
+        self.drag_unit = Some((a, b, false));
     }
 
     /// Triple-click: selects the whole line, its line break included.
     pub fn select_line(&mut self, line: usize) {
-        let rope = self.rope();
-        let line = line.min(rope.len_lines().saturating_sub(1));
-        self.anchor = Some(rope.line_to_char(line));
-        self.cursor = if line + 1 < rope.len_lines() { rope.line_to_char(line + 1) } else { rope.len_chars() };
+        let (a, b) = line_range(&self.rope(), line);
+        self.anchor = Some(a);
+        self.cursor = b;
         self.goal_col = None;
+        self.drag_unit = Some((a, b, true));
     }
 
     /// Option/Ctrl+Backspace (or Delete with `forward`): deletes to the word
@@ -1519,6 +1523,28 @@ fn class(c: char) -> Class {
     }
 }
 
+/// The word (or run of spaces or punctuation) at `at`: the char right of
+/// it, else the one left of it. `None` on an empty line.
+fn word_range(rope: &Rope, at: usize) -> Option<(usize, usize)> {
+    let class_here = |i: usize| (i < rope.len_chars()).then(|| class(rope.char(i))).filter(|k| *k != Class::Break);
+    let k = class_here(at).or_else(|| at.checked_sub(1).and_then(class_here))?;
+    let (mut a, mut b) = (at, at);
+    while a > 0 && class(rope.char(a - 1)) == k {
+        a -= 1;
+    }
+    while b < rope.len_chars() && class(rope.char(b)) == k {
+        b += 1;
+    }
+    Some((a, b))
+}
+
+/// Line `line` as a char range, its line break included.
+fn line_range(rope: &Rope, line: usize) -> (usize, usize) {
+    let line = line.min(rope.len_lines().saturating_sub(1));
+    let end = if line + 1 < rope.len_lines() { rope.line_to_char(line + 1) } else { rope.len_chars() };
+    (rope.line_to_char(line), end)
+}
+
 /// Start of the word before `at`: skips spaces, then one run of word or
 /// punctuation chars. A line break is its own stop.
 fn word_left(rope: &Rope, at: usize) -> usize {
@@ -1937,6 +1963,14 @@ mod tests {
 
         e.select_word_at(0, 6);
         assert_eq!(e.selected_text().as_deref(), Some("foo_bar"));
+        e.drag(0, 6);
+        assert_eq!(e.selected_text().as_deref(), Some("foo_bar"), "a jitter mid-double-click keeps the word");
+        e.drag(0, 4);
+        assert_eq!(e.selected_text().as_deref(), Some("foo_bar"));
+        e.drag(0, 14);
+        assert_eq!(e.selected_text().as_deref(), Some("foo_bar = a"), "drag grows by words");
+        e.drag(0, 1);
+        assert_eq!(e.selected_text().as_deref(), Some("let foo_bar"), "and backwards");
         e.select_line(1);
         assert_eq!(e.selected_text().as_deref(), Some("foo again foo\n"));
 
