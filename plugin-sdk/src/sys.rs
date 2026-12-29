@@ -11,6 +11,7 @@ pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // Signal 0 checks without sending anything; EPERM still means alive.
+        // SAFETY: signal 0 only checks the pid.
         let r = unsafe { libc::kill(pid as i32, 0) };
         r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
     }
@@ -43,6 +44,7 @@ pub fn kill_tree(pid: u32) {
             }
         }
         for p in pids {
+            // SAFETY: `kill` takes no pointers; a stale pid just fails.
             unsafe { libc::kill(p as i32, libc::SIGKILL) };
         }
     }
@@ -227,7 +229,7 @@ pub fn reveal(path: &Path) {
 /// A `file://` URL for an absolute path, every byte but unreserved ones
 /// and `/` percent-encoded (a `,` would split a dbus-send array).
 #[cfg(unix)]
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg(any(not(target_os = "macos"), test))]
 fn file_uri(path: &Path) -> String {
     use std::os::unix::ffi::OsStrExt;
     let mut out = String::from("file://");

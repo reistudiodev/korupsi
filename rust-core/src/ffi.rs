@@ -1,5 +1,15 @@
 //! All C ABI exports. Every function is panic-free (unknown id -> zeroed /
 //! None result, never unwinds) and callable from any thread.
+//!
+//! # Safety
+//!
+//! The functions that take raw pointers are `unsafe`. The caller promises:
+//! - each `(ptr, len)` pair is `len` readable bytes, or `ptr` is NULL and
+//!   `len` is 0;
+//! - each `out_len` is NULL or a writable `u64`;
+//! - memory handed out here is freed once, with its `*_free` function;
+//! - a callback's `ctx` stays valid, and usable from any thread, until the
+//!   callback's last call.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
@@ -18,6 +28,7 @@ pub(crate) unsafe fn read_bytes<'a>(ptr: *const u8, len: u64) -> &'a [u8] {
     if len == 0 || ptr.is_null() {
         return &[];
     }
+    // SAFETY: non-NULL and `len` readable bytes, the caller's promise (module docs: Safety).
     unsafe { std::slice::from_raw_parts(ptr, len as usize) }
 }
 
@@ -30,7 +41,8 @@ pub(crate) unsafe fn read_bytes<'a>(ptr: *const u8, len: u64) -> &'a [u8] {
 /// the build would stall every keystroke on the main thread; the insert
 /// itself is just an id bump and a HashMap insert.
 #[no_mangle]
-pub extern "C" fn buffer_open(initial_text: *const u8, initial_len: u64) -> BufferId {
+pub unsafe extern "C" fn buffer_open(initial_text: *const u8, initial_len: u64) -> BufferId {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let raw = unsafe { read_bytes(initial_text, initial_len) };
     let (rope, max_line) = build_rope_from_bytes(raw).unwrap_or_else(|| (Rope::new(), 0));
     manager::lock_global().insert_rope(rope, max_line)
@@ -48,13 +60,14 @@ pub extern "C" fn buffer_close(id: BufferId) {
 /// returns fresh stats — the only stats path needed on the keystroke hot
 /// path. Unknown id -> zeroed stats.
 #[no_mangle]
-pub extern "C" fn buffer_apply_edit(
+pub unsafe extern "C" fn buffer_apply_edit(
     id: BufferId,
     byte_start: u64,
     byte_end: u64,
     replacement: *const u8,
     replacement_len: u64,
 ) -> BufferStats {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let text = std::str::from_utf8(unsafe { read_bytes(replacement, replacement_len) }).unwrap_or("");
     manager::lock_global()
         .apply_edit(id, byte_start as usize, byte_end as usize, text)
@@ -65,7 +78,7 @@ pub extern "C" fn buffer_apply_edit(
 /// coalesces into one step). `before`/`after` are the editor's UTF-16
 /// selections around the edit; undo and redo hand them back.
 #[no_mangle]
-pub extern "C" fn buffer_edit_recorded(
+pub unsafe extern "C" fn buffer_edit_recorded(
     id: BufferId,
     byte_start: u64,
     byte_end: u64,
@@ -74,6 +87,7 @@ pub extern "C" fn buffer_edit_recorded(
     before: Selection,
     after: Selection,
 ) -> BufferStats {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let text = std::str::from_utf8(unsafe { read_bytes(replacement, replacement_len) }).unwrap_or("");
     catch_unwind(AssertUnwindSafe(|| {
         manager::lock_global().edit_recorded(id, byte_start as usize, byte_end as usize, text, before, after)
@@ -161,12 +175,13 @@ pub extern "C" fn buffer_stats(id: BufferId) -> BufferStats {
 /// allocated with malloc so the caller can free it via `rust_bytes_free`
 /// without knowing the length. NULL + *out_len = 0 on unknown id.
 #[no_mangle]
-pub extern "C" fn buffer_get_text(id: BufferId, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn buffer_get_text(id: BufferId, out_len: *mut u64) -> *mut u8 {
     let text = manager::lock_global().text(id);
     match text {
         Some(s) => {
             let bytes = s.into_bytes();
             let len = bytes.len();
+            // SAFETY: a fresh allocation of at least `len` bytes; `out_len` is NULL-checked.
             unsafe {
                 let ptr = libc::malloc(len.max(1)) as *mut u8;
                 if !ptr.is_null() && len > 0 {
@@ -180,6 +195,7 @@ pub extern "C" fn buffer_get_text(id: BufferId, out_len: *mut u64) -> *mut u8 {
         }
         None => {
             if !out_len.is_null() {
+                // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
                 unsafe { *out_len = 0 };
             }
             std::ptr::null_mut()
@@ -189,8 +205,9 @@ pub extern "C" fn buffer_get_text(id: BufferId, out_len: *mut u64) -> *mut u8 {
 
 /// Frees a pointer returned by `buffer_get_text`.
 #[no_mangle]
-pub extern "C" fn rust_bytes_free(ptr: *mut u8) {
+pub unsafe extern "C" fn rust_bytes_free(ptr: *mut u8) {
     if !ptr.is_null() {
+        // SAFETY: the pointer came from this module's malloc and is freed once (module docs: Safety).
         unsafe { libc::free(ptr as *mut libc::c_void) };
     }
 }
@@ -263,7 +280,7 @@ pub extern "C" fn buffer_max_line_utf16(id: BufferId) -> u64 {
 /// id -> NULL + *out_len = 0. Lets the renderer fetch only the visible
 /// sub-range of a line, so a multi-MB line is never pulled whole.
 #[no_mangle]
-pub extern "C" fn buffer_utf16_slice(
+pub unsafe extern "C" fn buffer_utf16_slice(
     id: BufferId,
     utf16_start: u64,
     utf16_end: u64,
@@ -272,6 +289,7 @@ pub extern "C" fn buffer_utf16_slice(
     let text = manager::lock_global().utf16_slice(id, utf16_start, utf16_end);
     let bytes = text.into_bytes();
     let len = bytes.len();
+    // SAFETY: a fresh allocation of at least `len` bytes; `out_len` is NULL-checked.
     unsafe {
         let ptr = libc::malloc(len.max(1)) as *mut u8;
         if !ptr.is_null() && len > 0 {
@@ -302,6 +320,7 @@ pub(crate) fn malloc_copy(bytes: &[u8]) -> *mut u8 {
     if bytes.is_empty() {
         return std::ptr::null_mut();
     }
+    // SAFETY: a fresh allocation of at least `len` bytes; `out_len` is NULL-checked.
     unsafe {
         let ptr = libc::malloc(bytes.len()) as *mut u8;
         if !ptr.is_null() {
@@ -312,6 +331,7 @@ pub(crate) fn malloc_copy(bytes: &[u8]) -> *mut u8 {
 }
 
 pub(crate) unsafe fn read_str<'a>(ptr: *const u8, len: u64) -> &'a str {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     std::str::from_utf8(unsafe { read_bytes(ptr, len) }).unwrap_or("")
 }
 
@@ -319,7 +339,8 @@ pub(crate) unsafe fn read_str<'a>(ptr: *const u8, len: u64) -> &'a str {
 /// workspace search read the buffer, with its unsaved edits, instead of the
 /// file on disk.
 #[no_mangle]
-pub extern "C" fn buffer_set_path(id: BufferId, path: *const u8, path_len: u64) {
+pub unsafe extern "C" fn buffer_set_path(id: BufferId, path: *const u8, path_len: u64) {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let path = unsafe { read_str(path, path_len) };
     let path = (!path.is_empty()).then(|| path.to_owned());
     manager::lock_global().set_path(id, path);
@@ -363,7 +384,7 @@ pub struct FindResult {
 /// snapshotted under the lock and scanned after releasing it, so a long
 /// search never stalls edits. Callable from any thread.
 #[no_mangle]
-pub extern "C" fn buffer_find(
+pub unsafe extern "C" fn buffer_find(
     id: BufferId,
     pattern: *const u8,
     pattern_len: u64,
@@ -377,6 +398,7 @@ pub extern "C" fn buffer_find(
         error: std::ptr::null_mut(),
         error_len: 0,
     };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let pattern = unsafe { read_str(pattern, pattern_len) };
     if pattern.is_empty() {
         return empty;
@@ -391,6 +413,7 @@ pub extern "C" fn buffer_find(
     match outcome {
         Ok(Ok((ranges, truncated))) => {
             let flat: Vec<u64> = ranges.into_iter().flatten().collect();
+            // SAFETY: the `u64`s viewed as their bytes: same live allocation, 8 bytes each, and `u8` needs no alignment.
             let bytes = unsafe {
                 std::slice::from_raw_parts(flat.as_ptr() as *const u8, flat.len() * 8)
             };
@@ -411,9 +434,12 @@ pub extern "C" fn buffer_find(
 }
 
 #[no_mangle]
-pub extern "C" fn find_result_free(result: FindResult) {
-    rust_bytes_free(result.ranges as *mut u8);
-    rust_bytes_free(result.error);
+pub unsafe extern "C" fn find_result_free(result: FindResult) {
+    // SAFETY: both came from this module's malloc; the caller frees a result once.
+    unsafe {
+        rust_bytes_free(result.ranges as *mut u8);
+        rust_bytes_free(result.error);
+    }
 }
 
 /// Outcome of `buffer_replace_all` or `workspace_replace`.
@@ -430,16 +456,19 @@ pub struct ReplaceResult {
 }
 
 #[no_mangle]
-pub extern "C" fn replace_result_free(result: ReplaceResult) {
-    rust_bytes_free(result.modified_buffers as *mut u8);
-    rust_bytes_free(result.error);
+pub unsafe extern "C" fn replace_result_free(result: ReplaceResult) {
+    // SAFETY: both came from this module's malloc; the caller frees a result once.
+    unsafe {
+        rust_bytes_free(result.modified_buffers as *mut u8);
+        rust_bytes_free(result.error);
+    }
 }
 
 /// Computes the replacement string for a single matched range `[utf16_start,
 /// utf16_start + utf16_len)` in buffer `id`, expanding regex captures (`$1`)
 /// and Preserve Case. Free the returned pointer with `rust_bytes_free`.
 #[no_mangle]
-pub extern "C" fn buffer_compute_replacement(
+pub unsafe extern "C" fn buffer_compute_replacement(
     id: BufferId,
     utf16_start: u64,
     utf16_len: u64,
@@ -451,6 +480,7 @@ pub extern "C" fn buffer_compute_replacement(
     preserve_case: bool,
     out_len: *mut u64,
 ) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (pattern, replacement) = unsafe {
         (read_str(pattern, pattern_len), read_str(replacement, replacement_len))
     };
@@ -469,6 +499,7 @@ pub extern "C" fn buffer_compute_replacement(
     .and_then(Result::ok)
     .unwrap_or_else(|| replacement.to_owned());
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = text.len() as u64 };
     }
     malloc_copy(text.as_bytes())
@@ -476,7 +507,7 @@ pub extern "C" fn buffer_compute_replacement(
 
 /// Replaces every match of `pattern` in buffer `id` inside a single undo group.
 #[no_mangle]
-pub extern "C" fn buffer_replace_all(
+pub unsafe extern "C" fn buffer_replace_all(
     id: BufferId,
     pattern: *const u8,
     pattern_len: u64,
@@ -493,6 +524,7 @@ pub extern "C" fn buffer_replace_all(
         error: std::ptr::null_mut(),
         error_len: 0,
     };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (pattern, replacement) = unsafe {
         (read_str(pattern, pattern_len), read_str(replacement, replacement_len))
     };
@@ -501,6 +533,7 @@ pub extern "C" fn buffer_replace_all(
     })) {
         Ok(Ok(count)) => {
             let bufs = if count > 0 { vec![id] } else { vec![] };
+            // SAFETY: the `u64`s viewed as their bytes: same live allocation, 8 bytes each, and `u8` needs no alignment.
             let bytes = unsafe {
                 std::slice::from_raw_parts(bufs.as_ptr() as *const u8, bufs.len() * 8)
             };
@@ -525,7 +558,7 @@ pub extern "C" fn buffer_replace_all(
 /// grouped undo; closed files atomically on disk). `excluded_paths` is a
 /// newline-separated list of absolute file paths to skip.
 #[no_mangle]
-pub extern "C" fn workspace_replace(
+pub unsafe extern "C" fn workspace_replace(
     root: *const u8,
     root_len: u64,
     pattern: *const u8,
@@ -549,6 +582,7 @@ pub extern "C" fn workspace_replace(
         error: std::ptr::null_mut(),
         error_len: 0,
     };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (root, pattern, replacement, include, exclude, excluded_raw) = unsafe {
         (
             read_str(root, root_len),
@@ -578,6 +612,7 @@ pub extern "C" fn workspace_replace(
     })) {
         Ok(Ok(summary)) => {
             let bufs = summary.modified_open_buffers;
+            // SAFETY: the `u64`s viewed as their bytes: same live allocation, 8 bytes each, and `u8` needs no alignment.
             let bytes = unsafe {
                 std::slice::from_raw_parts(bufs.as_ptr() as *const u8, bufs.len() * 8)
             };
@@ -662,7 +697,7 @@ pub extern "C" fn search_token_cancel(token: u64) {
 }
 
 #[no_mangle]
-pub extern "C" fn search_token_free(token: u64) {
+pub unsafe extern "C" fn search_token_free(token: u64) {
     search::token_free(token);
 }
 
@@ -672,7 +707,7 @@ pub extern "C" fn search_token_free(token: u64) {
 /// it from a background thread. Open buffers are searched instead of their
 /// files on disk.
 #[no_mangle]
-pub extern "C" fn workspace_search(
+pub unsafe extern "C" fn workspace_search(
     root: *const u8,
     root_len: u64,
     pattern: *const u8,
@@ -696,6 +731,7 @@ pub extern "C" fn workspace_search(
         error: std::ptr::null_mut(),
         error_len: 0,
     };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (root, pattern, include, exclude) = unsafe {
         (
             read_str(root, root_len),
@@ -716,7 +752,9 @@ pub extern "C" fn workspace_search(
     // Raw pointers are not Send; the caller guarantees `ctx` is usable from
     // the search threads (calls are serialized by `search_workspace`).
     struct Ctx(*mut c_void);
+    // SAFETY: `ctx` is an opaque pointer the caller allows on any thread (module docs: Safety).
     unsafe impl Send for Ctx {}
+    // SAFETY: `ctx` is an opaque pointer the caller allows on any thread (module docs: Safety).
     unsafe impl Sync for Ctx {}
     impl Ctx {
         // A method, so closures capture the wrapper rather than the raw
@@ -748,6 +786,7 @@ pub extern "C" fn workspace_search(
             hits: ffi_hits.as_ptr(),
             hit_count: ffi_hits.len() as u64,
         };
+        // SAFETY: the caller keeps `ctx` valid until the callback's last call (module docs: Safety).
         unsafe { callback(ctx.get(), &file) };
     };
 
@@ -814,7 +853,8 @@ pub type SaveCallback = Option<unsafe extern "C" fn(ctx: *mut c_void, id: Buffer
 /// Writes the buffer to `path` (UTF-8) atomically, streamed from the rope,
 /// on the calling thread. Marks it saved unless edits arrived meanwhile.
 #[no_mangle]
-pub extern "C" fn buffer_save(id: BufferId, path: *const u8, path_len: u64) -> SaveResult {
+pub unsafe extern "C" fn buffer_save(id: BufferId, path: *const u8, path_len: u64) -> SaveResult {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let path = unsafe { read_str(path, path_len) };
     let result = catch_unwind(|| crate::save::save_now(id, Path::new(path)))
         .unwrap_or_else(|_| Err("save failed".into()));
@@ -826,17 +866,19 @@ pub extern "C" fn buffer_save(id: BufferId, path: *const u8, path_len: u64) -> S
 /// the worker when done. Returns false (and never calls back) when nothing
 /// was queued: unknown id, or this exact text is already being saved.
 #[no_mangle]
-pub extern "C" fn buffer_save_async(
+pub unsafe extern "C" fn buffer_save_async(
     id: BufferId,
     path: *const u8,
     path_len: u64,
     callback: SaveCallback,
     ctx: *mut c_void,
 ) -> bool {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let path = PathBuf::from(unsafe { read_str(path, path_len) });
     // Raw pointers are not Send; the caller guarantees `ctx` stays valid
     // until the callback runs.
     struct Ctx(*mut c_void);
+    // SAFETY: `ctx` is an opaque pointer the caller allows on any thread (module docs: Safety).
     unsafe impl Send for Ctx {}
     impl Ctx {
         fn get(&self) -> *mut c_void {
@@ -846,6 +888,7 @@ pub extern "C" fn buffer_save_async(
     let ctx = Ctx(ctx);
     let done: crate::save::SaveDone = Box::new(move |result, still_dirty| {
         if let Some(cb) = callback {
+            // SAFETY: the caller keeps `ctx` valid until the callback's last call (module docs: Safety).
             unsafe { cb(ctx.get(), id, SaveResult::from(result.map(|_| still_dirty))) };
         }
     });
@@ -857,10 +900,12 @@ pub extern "C" fn buffer_save_async(
 /// `rust_bytes_free`; NULL when there are none), the length in `*out_len`.
 /// Walks the disk: call it off the main thread.
 #[no_mangle]
-pub extern "C" fn workspace_files(root: *const u8, root_len: u64, max: u64, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn workspace_files(root: *const u8, root_len: u64, max: u64, out_len: *mut u64) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let root = unsafe { read_str(root, root_len) };
     let joined = catch_unwind(|| search::list_files(Path::new(root), max as usize).join("\n")).unwrap_or_default();
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = joined.len() as u64 };
     }
     malloc_copy(joined.as_bytes())
@@ -869,10 +914,12 @@ pub extern "C" fn workspace_files(root: *const u8, root_len: u64, max: u64, out_
 /// `workspace_files`, also listing files `.gitignore` leaves out (a
 /// plugin's `respectGitIgnore` off).
 #[no_mangle]
-pub extern "C" fn workspace_files_unignored(root: *const u8, root_len: u64, max: u64, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn workspace_files_unignored(root: *const u8, root_len: u64, max: u64, out_len: *mut u64) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let root = unsafe { read_str(root, root_len) };
     let joined = catch_unwind(|| search::list_files_with(Path::new(root), max as usize, false).join("\n")).unwrap_or_default();
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = joined.len() as u64 };
     }
     malloc_copy(joined.as_bytes())
@@ -884,13 +931,15 @@ pub extern "C" fn workspace_files_unignored(root: *const u8, root_len: u64, max:
 /// `{"ok":true}` or `{"ok":false,"errors":["…"]}` as malloc'd UTF-8 (free
 /// with `rust_bytes_free`), its length in `*out_len`. Never NULL.
 #[no_mangle]
-pub extern "C" fn plugin_manifest_validate(json: *const u8, json_len: u64, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn plugin_manifest_validate(json: *const u8, json_len: u64, out_len: *mut u64) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let input = unsafe { read_str(json, json_len) };
     let result = catch_unwind(|| crate::plugin_manifest::validate(input))
         .ok()
         .and_then(|v| serde_json::to_string(&v).ok())
         .unwrap_or_else(|| r#"{"ok":false,"errors":["manifest validation failed"]}"#.to_string());
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = result.len() as u64 };
     }
     malloc_copy(result.as_bytes())
@@ -902,7 +951,7 @@ pub extern "C" fn plugin_manifest_validate(json: *const u8, json_len: u64, out_l
 /// ships) and its file extensions, comma-separated ("ts,tsx,js"). Returns NULL on success, else a malloc'd message (free with
 /// `rust_bytes_free`) whose length is in `*out_len`.
 #[no_mangle]
-pub extern "C" fn language_register(
+pub unsafe extern "C" fn language_register(
     id: *const u8,
     id_len: u64,
     json: *const u8,
@@ -911,8 +960,11 @@ pub extern "C" fn language_register(
     extensions_len: u64,
     out_len: *mut u64,
 ) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let id = unsafe { read_str(id, id_len) };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let json = unsafe { read_str(json, json_len) };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let extensions: Vec<String> = unsafe { read_str(extensions, extensions_len) }
         .split(',')
         .filter(|e| !e.is_empty())
@@ -922,6 +974,7 @@ pub extern "C" fn language_register(
         .unwrap_or_else(|_| Err("grammar rules failed to load".into()));
     let message = result.err().unwrap_or_default();
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = message.len() as u64 };
     }
     malloc_copy(message.as_bytes())
@@ -935,7 +988,8 @@ pub extern "C" fn language_clear() {
 
 /// Sets a buffer's language by registered id; NULL/0 = plain text.
 #[no_mangle]
-pub extern "C" fn buffer_set_language(id: BufferId, language: *const u8, language_len: u64) {
+pub unsafe extern "C" fn buffer_set_language(id: BufferId, language: *const u8, language_len: u64) {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let language = unsafe { read_str(language, language_len) };
     let language = (!language.is_empty()).then_some(language);
     let _ = catch_unwind(|| crate::syntax::set_buffer_language(id, language));
@@ -963,7 +1017,8 @@ pub extern "C" fn buffer_fold_ranges(id: BufferId) -> FoldRanges {
 }
 
 #[no_mangle]
-pub extern "C" fn fold_ranges_free(ranges: FoldRanges) {
+pub unsafe extern "C" fn fold_ranges_free(ranges: FoldRanges) {
+    // SAFETY: the pointer came from this module's malloc and is freed once (module docs: Safety).
     unsafe { libc::free(ranges.values.cast()) };
 }
 
@@ -974,7 +1029,7 @@ pub extern "C" fn fold_ranges_free(ranges: FoldRanges) {
 /// may be empty) enables the workspace-wide fallback; a search token
 /// (`search_token_new`) cancels it. Reads files: call off the main thread.
 #[no_mangle]
-pub extern "C" fn definition_find(
+pub unsafe extern "C" fn definition_find(
     buffer: BufferId,
     offset_utf16: u64,
     root: *const u8,
@@ -982,6 +1037,7 @@ pub extern "C" fn definition_find(
     token: u64,
     out_len: *mut u64,
 ) -> *mut u8 {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let root = unsafe { read_str(root, root_len) };
     let root = (!root.is_empty()).then(|| Path::new(root));
     let cancel = search::token_flag(token);
@@ -991,6 +1047,7 @@ pub extern "C" fn definition_find(
     }))
     .unwrap_or_else(|_| "[]".into());
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = json.len() as u64 };
     }
     malloc_copy(json.as_bytes())
@@ -1019,7 +1076,7 @@ pub struct TerminalOpenResult {
 /// starts it). `callback(ctx, id)` runs on the PTY thread; `ctx` must stay
 /// valid until `terminal_close` returns.
 #[no_mangle]
-pub extern "C" fn terminal_open(
+pub unsafe extern "C" fn terminal_open(
     config: *const u8,
     config_len: u64,
     cols: u32,
@@ -1029,9 +1086,12 @@ pub extern "C" fn terminal_open(
     callback: TerminalCallback,
     ctx: *mut c_void,
 ) -> TerminalOpenResult {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let config = unsafe { read_str(config, config_len) };
     struct Ctx(*mut c_void);
+    // SAFETY: `ctx` is an opaque pointer the caller allows on any thread (module docs: Safety).
     unsafe impl Send for Ctx {}
+    // SAFETY: `ctx` is an opaque pointer the caller allows on any thread (module docs: Safety).
     unsafe impl Sync for Ctx {}
     impl Ctx {
         fn get(&self) -> *mut c_void {
@@ -1050,6 +1110,7 @@ pub extern "C" fn terminal_open(
         let notify: terminal::Notify = Box::new(move || {
             let id = slot.load(std::sync::atomic::Ordering::Acquire);
             if let (Some(cb), true) = (callback, id != 0) {
+                // SAFETY: the caller keeps `ctx` valid until the callback's last call (module docs: Safety).
                 unsafe { cb(ctx.get(), id) };
             }
         });
@@ -1098,7 +1159,8 @@ fn terminal_size(cols: u32, rows: u32, cell_width: u32, cell_height: u32) -> ter
 
 /// Sends bytes (keys, paste) to the program.
 #[no_mangle]
-pub extern "C" fn terminal_write(id: TerminalId, bytes: *const u8, len: u64) -> bool {
+pub unsafe extern "C" fn terminal_write(id: TerminalId, bytes: *const u8, len: u64) -> bool {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let bytes = unsafe { read_bytes(bytes, len) };
     catch_unwind(|| terminal::write(id, bytes)).unwrap_or(false)
 }
@@ -1149,6 +1211,7 @@ impl TerminalSnapshot {
 
 /// Copies a slice of plain `Copy` values into a malloc'd block.
 pub(crate) fn malloc_copy_slice<T: Copy>(items: &[T]) -> *mut T {
+    // SAFETY: plain `Copy` values viewed as their bytes: same live allocation, `size_of_val` bytes long.
     let bytes = unsafe { std::slice::from_raw_parts(items.as_ptr().cast::<u8>(), std::mem::size_of_val(items)) };
     malloc_copy(bytes).cast()
 }
@@ -1175,7 +1238,8 @@ pub extern "C" fn terminal_snapshot(id: TerminalId) -> TerminalSnapshot {
 }
 
 #[no_mangle]
-pub extern "C" fn terminal_snapshot_free(snapshot: TerminalSnapshot) {
+pub unsafe extern "C" fn terminal_snapshot_free(snapshot: TerminalSnapshot) {
+    // SAFETY: the pointer came from this module's malloc and is freed once (module docs: Safety).
     unsafe {
         libc::free(snapshot.cells.cast());
         libc::free(snapshot.combining.cast());
@@ -1230,9 +1294,10 @@ pub extern "C" fn terminal_select_clear(id: TerminalId) -> bool {
 /// The selected text as malloc'd UTF-8 (free with `rust_bytes_free`), NULL
 /// when nothing is selected.
 #[no_mangle]
-pub extern "C" fn terminal_selection_text(id: TerminalId, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn terminal_selection_text(id: TerminalId, out_len: *mut u64) -> *mut u8 {
     let text = catch_unwind(|| terminal::selection_text(id)).ok().flatten().unwrap_or_default();
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = text.len() as u64 };
     }
     malloc_copy(text.as_bytes())
@@ -1242,10 +1307,11 @@ pub extern "C" fn terminal_selection_text(id: TerminalId, out_len: *mut u64) -> 
 /// pairs of `[slot, 0xRRGGBB]` (slot 0–255 palette, 256 foreground, 257
 /// background, 258 cursor).
 #[no_mangle]
-pub extern "C" fn terminal_set_palette(id: TerminalId, pairs: *const u32, count: u64) -> bool {
+pub unsafe extern "C" fn terminal_set_palette(id: TerminalId, pairs: *const u32, count: u64) -> bool {
     let values: &[u32] = if pairs.is_null() || count == 0 {
         &[]
     } else {
+        // SAFETY: non-NULL, and the caller passes `count` (index, rgb) pairs (module docs: Safety).
         unsafe { std::slice::from_raw_parts(pairs, count as usize * 2) }
     };
     let colors: Vec<(usize, [u8; 3])> = values
@@ -1260,7 +1326,7 @@ pub extern "C" fn terminal_set_palette(id: TerminalId, pairs: *const u32, count:
 /// "bell":false,"clipboard":null}`), malloc'd (free with `rust_bytes_free`).
 /// NULL for an unknown id. Reading consumes `bell` and `clipboard`.
 #[no_mangle]
-pub extern "C" fn terminal_info(id: TerminalId, out_len: *mut u64) -> *mut u8 {
+pub unsafe extern "C" fn terminal_info(id: TerminalId, out_len: *mut u64) -> *mut u8 {
     let json = catch_unwind(|| terminal::info(id)).ok().flatten().map(|info| {
         serde_json::json!({
             "title": info.title,
@@ -1275,6 +1341,7 @@ pub extern "C" fn terminal_info(id: TerminalId, out_len: *mut u64) -> *mut u8 {
     });
     let json = json.unwrap_or_default();
     if !out_len.is_null() {
+        // SAFETY: `out_len` is non-NULL here and writable (module docs: Safety).
         unsafe { *out_len = json.len() as u64 };
     }
     malloc_copy(json.as_bytes())
@@ -1304,107 +1371,130 @@ mod tests {
 
     #[test]
     fn recorded_edits_undo_redo_and_clean_through_the_ffi() {
-        let id = buffer_open(b"ab".as_ptr(), 2);
-        let sel = |n| Selection { start: n, end: n };
-        for (i, c) in ["x", "y"].iter().enumerate() {
-            let at = 2 + i as u64;
-            buffer_edit_recorded(id, at, at, c.as_ptr(), 1, sel(at), sel(at + 1));
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            let id = buffer_open(b"ab".as_ptr(), 2);
+            let sel = |n| Selection { start: n, end: n };
+            for (i, c) in ["x", "y"].iter().enumerate() {
+                let at = 2 + i as u64;
+                buffer_edit_recorded(id, at, at, c.as_ptr(), 1, sel(at), sel(at + 1));
+            }
+            assert_eq!(text_of(id), "abxy");
+            assert!(buffer_can_undo(id) && buffer_undo_bytes(id) > 0);
+
+            let r = buffer_undo(id);
+            assert!(r.ok && r.clean && r.has_span);
+            assert_eq!((r.span_start, r.span_old_len, r.span_new_len), (2, 2, 0));
+            assert_eq!(r.selection, sel(2));
+            assert_eq!(text_of(id), "ab");
+            assert!(!buffer_is_dirty(id));
+            assert!(!buffer_undo(id).ok, "one step: typing coalesced");
+
+            let r = buffer_redo(id);
+            assert!(r.ok && !r.clean && buffer_is_dirty(id));
+            assert_eq!(r.selection, sel(4));
+
+            // An unrecorded edit drops the history its offsets no longer fit.
+            buffer_apply_edit(id, 0, 0, b"z".as_ptr(), 1);
+            assert!(!buffer_can_undo(id) && !buffer_undo(id).ok);
+            buffer_close(id);
+            assert!(!buffer_undo(id).ok && !buffer_can_redo(id) && buffer_undo_bytes(id) == 0);
         }
-        assert_eq!(text_of(id), "abxy");
-        assert!(buffer_can_undo(id) && buffer_undo_bytes(id) > 0);
-
-        let r = buffer_undo(id);
-        assert!(r.ok && r.clean && r.has_span);
-        assert_eq!((r.span_start, r.span_old_len, r.span_new_len), (2, 2, 0));
-        assert_eq!(r.selection, sel(2));
-        assert_eq!(text_of(id), "ab");
-        assert!(!buffer_is_dirty(id));
-        assert!(!buffer_undo(id).ok, "one step: typing coalesced");
-
-        let r = buffer_redo(id);
-        assert!(r.ok && !r.clean && buffer_is_dirty(id));
-        assert_eq!(r.selection, sel(4));
-
-        // An unrecorded edit drops the history its offsets no longer fit.
-        buffer_apply_edit(id, 0, 0, b"z".as_ptr(), 1);
-        assert!(!buffer_can_undo(id) && !buffer_undo(id).ok);
-        buffer_close(id);
-        assert!(!buffer_undo(id).ok && !buffer_can_redo(id) && buffer_undo_bytes(id) == 0);
     }
 
     #[test]
     fn round_trip_with_interior_nul() {
-        let bytes: &[u8] = b"a\0b\xe2\x9c\x93"; // 'a', NUL, 'b', ✓
-        let id = buffer_open(bytes.as_ptr(), bytes.len() as u64);
-        assert_ne!(id, 0);
-        assert_eq!(buffer_stats(id).bytes, 6);
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            let bytes: &[u8] = b"a\0b\xe2\x9c\x93"; // 'a', NUL, 'b', ✓
+            let id = buffer_open(bytes.as_ptr(), bytes.len() as u64);
+            assert_ne!(id, 0);
+            assert_eq!(buffer_stats(id).bytes, 6);
 
-        let mut out_len: u64 = 0;
-        let ptr = buffer_get_text(id, &mut out_len);
-        assert_eq!(out_len, 6);
-        assert!(!ptr.is_null());
-        let round = unsafe { std::slice::from_raw_parts(ptr, out_len as usize) };
-        assert_eq!(round, bytes);
-        rust_bytes_free(ptr);
+            let mut out_len: u64 = 0;
+            let ptr = buffer_get_text(id, &mut out_len);
+            assert_eq!(out_len, 6);
+            assert!(!ptr.is_null());
+            // `buffer_get_text` returned `out_len` bytes at `ptr`.
+            let round = std::slice::from_raw_parts(ptr, out_len as usize);
+            assert_eq!(round, bytes);
+            rust_bytes_free(ptr);
 
-        buffer_close(id);
-        assert_eq!(buffer_stats(id), BufferStats::default());
+            buffer_close(id);
+            assert_eq!(buffer_stats(id), BufferStats::default());
+        }
     }
 
     #[test]
     fn unknown_id_is_safe() {
-        buffer_close(INVALID_ID);
-        assert_eq!(buffer_stats(INVALID_ID), BufferStats::default());
-        assert_eq!(
-            buffer_apply_edit(INVALID_ID, 0, 0, std::ptr::null(), 0),
-            BufferStats::default()
-        );
-        assert!(!buffer_is_dirty(INVALID_ID));
-        buffer_mark_saved(INVALID_ID);
-        let mut out_len: u64 = 42;
-        assert!(buffer_get_text(INVALID_ID, &mut out_len).is_null());
-        assert_eq!(out_len, 0);
-        assert_eq!(buffer_utf16_to_line(INVALID_ID, 0), 0);
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            buffer_close(INVALID_ID);
+            assert_eq!(buffer_stats(INVALID_ID), BufferStats::default());
+            assert_eq!(
+                buffer_apply_edit(INVALID_ID, 0, 0, std::ptr::null(), 0),
+                BufferStats::default()
+            );
+            assert!(!buffer_is_dirty(INVALID_ID));
+            buffer_mark_saved(INVALID_ID);
+            let mut out_len: u64 = 42;
+            assert!(buffer_get_text(INVALID_ID, &mut out_len).is_null());
+            assert_eq!(out_len, 0);
+            assert_eq!(buffer_utf16_to_line(INVALID_ID, 0), 0);
+        }
     }
 
     #[test]
     fn line_lookup_matches_ropey_semantics() {
-        let text = b"ab\ncd\n";
-        let id = buffer_open(text.as_ptr(), text.len() as u64);
-        assert_eq!(buffer_utf16_to_line(id, 0), 0);
-        assert_eq!(buffer_utf16_to_line(id, 2), 0); // \n terminates line 0
-        assert_eq!(buffer_utf16_to_line(id, 3), 1); // "cd\n"
-        assert_eq!(buffer_utf16_to_line(id, 6), 2); // trailing empty line
-        buffer_close(id);
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            let text = b"ab\ncd\n";
+            let id = buffer_open(text.as_ptr(), text.len() as u64);
+            assert_eq!(buffer_utf16_to_line(id, 0), 0);
+            assert_eq!(buffer_utf16_to_line(id, 2), 0); // \n terminates line 0
+            assert_eq!(buffer_utf16_to_line(id, 3), 1); // "cd\n"
+            assert_eq!(buffer_utf16_to_line(id, 6), 2); // trailing empty line
+            buffer_close(id);
+        }
     }
 
     #[test]
     fn empty_text_round_trip() {
-        let id = buffer_open(std::ptr::null(), 0);
-        let mut out_len: u64 = 1;
-        let ptr = buffer_get_text(id, &mut out_len);
-        assert_eq!(out_len, 0);
-        if !ptr.is_null() {
-            rust_bytes_free(ptr);
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            let id = buffer_open(std::ptr::null(), 0);
+            let mut out_len: u64 = 1;
+            let ptr = buffer_get_text(id, &mut out_len);
+            assert_eq!(out_len, 0);
+            if !ptr.is_null() {
+                rust_bytes_free(ptr);
+            }
+            buffer_close(id);
         }
-        buffer_close(id);
     }
 
+    #[cfg(unix)]
     unsafe extern "C" fn count_wakeups(ctx: *mut c_void, _id: TerminalId) {
+        // SAFETY: the test passes a pointer to an `AtomicUsize` that outlives the terminal.
         let counter = unsafe { &*(ctx as *const std::sync::atomic::AtomicUsize) };
         counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
+    #[cfg(unix)]
     fn snapshot_text(id: TerminalId) -> String {
         let snap = terminal_snapshot(id);
-        let cells = if snap.cells.is_null() {
-            &[][..]
-        } else {
-            unsafe { std::slice::from_raw_parts(snap.cells, (snap.cols * snap.rows) as usize) }
-        };
-        let text: String = cells.iter().map(|c| char::from_u32(c.ch).unwrap_or(' ')).collect();
-        terminal_snapshot_free(snap);
-        text
+        // SAFETY: a non-NULL snapshot holds `cols * rows` cells, and it is freed once.
+        unsafe {
+            let cells = if snap.cells.is_null() { &[][..] } else { std::slice::from_raw_parts(snap.cells, (snap.cols * snap.rows) as usize) };
+            let text: String = cells.iter().map(|c| char::from_u32(c.ch).unwrap_or(' ')).collect();
+            terminal_snapshot_free(snap);
+            text
+        }
     }
 
     #[test]
@@ -1412,16 +1502,18 @@ mod tests {
     fn terminal_round_trip_through_the_c_api() {
         let counter = Box::new(std::sync::atomic::AtomicUsize::new(0));
         let config = r#"{"shell": ["/bin/sh"], "env": {"PS1": "$ "}}"#;
-        let opened = terminal_open(
-            config.as_ptr(), config.len() as u64, 60, 10, 8, 16,
-            Some(count_wakeups), &*counter as *const _ as *mut c_void,
-        );
+        // SAFETY: `config` is live for the call, and `counter` outlives the
+        // terminal: the callback never runs once `terminal_close` returns.
+        let opened = unsafe {
+            terminal_open(config.as_ptr(), config.len() as u64, 60, 10, 8, 16, Some(count_wakeups), &*counter as *const _ as *mut c_void)
+        };
         assert_ne!(opened.id, 0);
         assert!(opened.error.is_null());
         let id = opened.id;
 
         let input = b"echo ffi-ok\r";
-        assert!(terminal_write(id, input.as_ptr(), input.len() as u64));
+        // SAFETY: `input` is live for the call.
+        assert!(unsafe { terminal_write(id, input.as_ptr(), input.len() as u64) });
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while snapshot_text(id).matches("ffi-ok").count() < 2 {
             assert!(std::time::Instant::now() < deadline, "no output: {}", snapshot_text(id));
@@ -1430,10 +1522,13 @@ mod tests {
         assert!(counter.load(std::sync::atomic::Ordering::SeqCst) > 0, "callback ran");
 
         let mut len = 0u64;
-        let info = terminal_info(id, &mut len);
-        let json: serde_json::Value =
-            serde_json::from_slice(unsafe { std::slice::from_raw_parts(info, len as usize) }).unwrap();
-        rust_bytes_free(info);
+        // SAFETY: `terminal_info` returns `len` bytes at `info`, freed once.
+        let json: serde_json::Value = unsafe {
+            let info = terminal_info(id, &mut len);
+            let json = serde_json::from_slice(std::slice::from_raw_parts(info, len as usize)).unwrap();
+            rust_bytes_free(info);
+            json
+        };
         assert_eq!(json["exited"], false);
 
         assert!(terminal_close(id));
@@ -1443,17 +1538,22 @@ mod tests {
         assert!(after > 0);
         let snap = terminal_snapshot(id);
         assert!(snap.cells.is_null() && snap.cols == 0);
-        terminal_snapshot_free(snap);
+        // SAFETY: the snapshot is freed once.
+        unsafe { terminal_snapshot_free(snap) };
     }
 
     #[test]
     #[cfg(unix)]
     fn terminal_that_cannot_start_reports_why() {
         let config = r#"{"shell": ["/nonexistent/korupsi-shell"]}"#;
-        let opened = terminal_open(config.as_ptr(), config.len() as u64, 80, 24, 8, 16, None, std::ptr::null_mut());
-        assert_eq!(opened.id, 0);
-        let message = unsafe { std::slice::from_raw_parts(opened.error, opened.error_len as usize) };
-        assert!(String::from_utf8_lossy(message).contains("korupsi-shell"));
-        rust_bytes_free(opened.error);
+        // SAFETY: `config` is live for the call; a failed open returns
+        // `error_len` bytes at `error`, freed once.
+        unsafe {
+            let opened = terminal_open(config.as_ptr(), config.len() as u64, 80, 24, 8, 16, None, std::ptr::null_mut());
+            assert_eq!(opened.id, 0);
+            let message = std::slice::from_raw_parts(opened.error, opened.error_len as usize);
+            assert!(String::from_utf8_lossy(message).contains("korupsi-shell"));
+            rust_bytes_free(opened.error);
+        }
     }
 }

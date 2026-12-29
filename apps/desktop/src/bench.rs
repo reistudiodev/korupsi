@@ -159,7 +159,7 @@ pub fn start(app: &AppWindow, state: Rc<RefCell<State>>) -> Option<Timer> {
                     }
                 }
                 "type" => {
-                    if step % 2 == 0 { s.editor_mut().insert("x") } else { s.editor_mut().backspace() }
+                    if step.is_multiple_of(2) { s.editor_mut().insert("x") } else { s.editor_mut().backspace() }
                 }
                 _ => {
                     let before = s.editor().first_line;
@@ -439,7 +439,7 @@ fn stats(v: &mut [f64]) -> (usize, f64, f64, f64) {
     }
     v.sort_by(|a, b| a.total_cmp(b));
     let at = |q: f64| v[((v.len() - 1) as f64 * q) as usize];
-    (v.len(), at(0.5), at(0.99), *v.last().unwrap())
+    (v.len(), at(0.5), at(0.99), v[v.len() - 1])
 }
 
 /// `KORUPSI_BENCH=windows`: more windows in this process, one closed.
@@ -618,7 +618,7 @@ fn chatlog(app: &AppWindow) -> Option<Timer> {
             use i_slint_core::input::TouchPhase::*;
             let n = (up / 40.0).max(1.0) as usize;
             script.push((Started, 0.0));
-            script.extend(std::iter::repeat((Moved, 40.0)).take(n));
+            script.extend(std::iter::repeat_n((Moved, 40.0), n));
             script.push((Ended, 0.0));
             script.push((Started, 0.0));
             let mut v = 40.0f32;

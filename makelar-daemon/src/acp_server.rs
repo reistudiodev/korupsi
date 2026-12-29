@@ -120,7 +120,7 @@ pub fn serve_acp_io<R: BufRead, W: Write>(
                 let updates: Arc<std::sync::Mutex<Vec<Value>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
                 let updates_cb = updates.clone();
                 let sid_owned = sid.to_string();
-                let emit: Arc<dyn Fn(&str, Value) + Send + Sync> = Arc::new(move |kind, payload| {
+                let emit: crate::daemon::EmitFn = Arc::new(move |kind, payload| {
                     let update = match kind {
                         "delta" => json!({
                             "sessionUpdate": "agent_message_chunk",
@@ -148,7 +148,7 @@ pub fn serve_acp_io<R: BufRead, W: Write>(
                         }));
                     }
                 });
-                let auto_approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync> =
+                let auto_approve: crate::daemon::ApproveFn =
                     Arc::new(|_, _| (true, None));
 
                 let res = executor.execute_turn(sid, &sess.params, &prompt, emit, auto_approve);
@@ -231,8 +231,8 @@ mod tests {
             _sid: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            _approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            emit: crate::daemon::EmitFn,
+            _approve: crate::daemon::ApproveFn,
         ) -> Result<String, String> {
             emit("tool_call", json!({ "id": "t1", "name": "read_file", "input": { "path": "README.md" } }));
             emit("delta", json!({ "text": format!("ACP reply: {prompt}") }));

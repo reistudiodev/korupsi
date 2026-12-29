@@ -7,6 +7,7 @@
 //! tab runs to the next multiple of `TAB`. The caret moves and deletes by
 //! grapheme cluster (🇮🇩, é as e + accent), using `editor_core`'s boundaries.
 
+use korupsi_sync::LockExt;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,9 @@ mod typing;
 pub use multi::Caret;
 
 const TAB: usize = 4;
+
+/// Syntax-tree highlight spans (start, end, kind) by line.
+type LineSpans = std::collections::HashMap<usize, Vec<(usize, usize, TreeHighlight)>>;
 
 pub struct Editor {
     pub id: Option<BufferId>,
@@ -154,14 +158,14 @@ impl Editor {
     pub fn open(&mut self, path: &Path, grammar: Option<std::rc::Rc<Grammar>>) -> std::io::Result<()> {
         let id = if let Some(rel) = crate::workspace_fs::parse_iso_virtual_path(path) {
             let text = crate::workspace_fs::read_active_file(&rel)?;
-            manager::global().lock().unwrap().open(&text)
+            manager::global().locked().open(&text)
         } else {
             open_buffer(path)?
         };
         if let Some(old) = self.id.take() {
             release(old);
         }
-        manager::global().lock().unwrap().set_path(id, Some(path.to_string_lossy().into_owned()));
+        manager::global().locked().set_path(id, Some(path.to_string_lossy().into_owned()));
         editor_core::syntax::set_buffer_language(id, grammar.as_ref().map(|g| g.id.as_str()).filter(|l| !l.is_empty()));
         set_tree_language(id, path);
         self.id = Some(id);
@@ -181,7 +185,7 @@ impl Editor {
 
     /// An empty, unsaved buffer with no file yet (File ▸ New Text File).
     pub fn untitled(&mut self) {
-        let id = manager::global().lock().unwrap().open("");
+        let id = manager::global().locked().open("");
         self.id = Some(id);
         self.path = None;
     }
@@ -190,7 +194,7 @@ impl Editor {
     pub fn save_as(&mut self, path: &Path, grammar: Option<std::rc::Rc<Grammar>>) -> Result<(), String> {
         let Some(id) = self.id else { return Ok(()) };
         editor_core::save::save_now(id, path)?;
-        manager::global().lock().unwrap().set_path(id, Some(path.to_string_lossy().into_owned()));
+        manager::global().locked().set_path(id, Some(path.to_string_lossy().into_owned()));
         self.path = Some(path.to_path_buf());
         editor_core::syntax::set_buffer_language(id, grammar.as_ref().map(|g| g.id.as_str()).filter(|l| !l.is_empty()));
         set_tree_language(id, path);
@@ -214,7 +218,7 @@ impl Editor {
     pub fn disk_state(&self) -> editor_core::buffer::BufferStaleness {
         use editor_core::buffer::BufferStaleness;
         match self.id {
-            Some(id) => manager::global().lock().unwrap().check_staleness(id),
+            Some(id) => manager::global().locked().check_staleness(id),
             None => BufferStaleness::NoPath,
         }
     }
@@ -241,7 +245,7 @@ impl Editor {
     /// overwrites it without asking again.
     pub fn keep_mine(&mut self) {
         if let Some(id) = self.id {
-            manager::global().lock().unwrap().update_last_known_mtime(id);
+            manager::global().locked().update_last_known_mtime(id);
         }
         self.disk_noted = false;
     }
@@ -315,7 +319,7 @@ impl Editor {
         let Some(rest) = self.path.as_deref().and_then(|p| p.strip_prefix(from).ok()) else { return };
         let path = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
         if let Some(id) = self.id {
-            manager::global().lock().unwrap().set_path(id, Some(path.to_string_lossy().into_owned()));
+            manager::global().locked().set_path(id, Some(path.to_string_lossy().into_owned()));
         }
         self.path = Some(path);
     }
@@ -331,7 +335,7 @@ impl Editor {
     pub fn share(&self) -> Editor {
         let mut e = Editor::new();
         if let Some(id) = self.id {
-            *SHARED.lock().unwrap().entry(id).or_insert(0) += 1;
+            *SHARED.locked().entry(id).or_insert(0) += 1;
         }
         e.id = self.id;
         e.path = self.path.clone();
@@ -362,7 +366,7 @@ impl Editor {
 
     /// A cheap (O(1)) copy of the text.
     pub fn rope(&self) -> Rope {
-        self.id.and_then(|id| manager::global().lock().unwrap().rope_snapshot(id)).unwrap_or_default()
+        self.id.and_then(|id| manager::global().locked().rope_snapshot(id)).unwrap_or_default()
     }
 
     /// A Markdown file (by extension), which can show a preview.
@@ -371,7 +375,7 @@ impl Editor {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.id.is_some_and(|id| manager::global().lock().unwrap().is_dirty(id))
+        self.id.is_some_and(|id| manager::global().locked().is_dirty(id))
     }
 
     pub fn total_lines(&self) -> usize {
@@ -428,7 +432,7 @@ impl Editor {
                 }
             }
         }
-        manager::global().lock().unwrap().edit_recorded(id, b0, b1, text, before, after);
+        manager::global().locked().edit_recorded(id, b0, b1, text, before, after);
         self.cursor = caret;
         self.anchor = None;
         self.goal_col = None;
@@ -740,7 +744,7 @@ impl Editor {
         let Some(id) = self.id else { return at };
         let at = at.min(rope.len_chars());
         let utf16 = rope.char_to_utf16_cu(at) as u64;
-        let to = manager::global().lock().unwrap().grapheme_boundary(id, utf16, forward);
+        let to = manager::global().locked().grapheme_boundary(id, utf16, forward);
         rope.utf16_cu_to_char((to as usize).min(rope.len_utf16_cu()))
     }
 
@@ -756,7 +760,7 @@ impl Editor {
 
     pub fn undo(&mut self, redo: bool) {
         let Some(id) = self.id else { return };
-        let result = manager::global().lock().unwrap().undo(id, redo);
+        let result = manager::global().locked().undo(id, redo);
         if let Some(result) = result {
             let rope = self.rope();
             let at = (result.selection.end as usize).min(rope.len_utf16_cu());
@@ -776,7 +780,7 @@ impl Editor {
         if let Some(rel) = crate::workspace_fs::parse_iso_virtual_path(&path) {
             let text = self.rope().to_string();
             crate::workspace_fs::write_active_file(&rel, text.as_bytes())?;
-            manager::global().lock().unwrap().mark_saved(id);
+            manager::global().locked().mark_saved(id);
             self.disk_noted = false;
             return Ok(());
         }
@@ -1046,7 +1050,7 @@ impl Editor {
     fn read_regions(&self, always: bool) {
         let Some(id) = self.id else { return };
         let (version, bytes) = {
-            let m = manager::global().lock().unwrap();
+            let m = manager::global().locked();
             (m.version(id), m.stats(id).map_or(0, |st| st.bytes))
         };
         if version == self.regions_at.get() || (!always && bytes > 1024 * 1024 && self.regions_at.get().is_some()) {
@@ -1355,13 +1359,13 @@ impl Editor {
 impl Editor {
     /// Tree-sitter's spans for `lines` (on screen, in order; folds may skip
     /// some), by line. `None` when the file's language has no tree here.
-    fn tree_spans(&self, rope: &Rope, lines: &[usize]) -> Option<std::collections::HashMap<usize, Vec<(usize, usize, TreeHighlight)>>> {
+    fn tree_spans(&self, rope: &Rope, lines: &[usize]) -> Option<LineSpans> {
         let id = self.id?;
         let first = *lines.first()?;
         if !editor_core::syntax::tree::has_language(id) {
             return None;
         }
-        let version = manager::global().lock().unwrap().version(id);
+        let version = manager::global().locked().version(id);
         let mut out = std::collections::HashMap::new();
         // One query per run of consecutive lines: a folded region between
         // them isn't highlighted for nothing.
@@ -1394,7 +1398,7 @@ impl Editor {
         let rope = self.rope();
         let at = self.cursor.min(rope.len_chars());
         if editor_core::syntax::tree::has_language(id) {
-            let version = manager::global().lock().unwrap().version(id);
+            let version = manager::global().locked().version(id);
             let (a, b) = editor_core::syntax::tree::matching_bracket(id, version, &rope, rope.char_to_byte(at))?;
             return Some((rope.byte_to_char(a), rope.byte_to_char(b)));
         }
@@ -1625,7 +1629,7 @@ fn char_at_col(rope: &Rope, line: usize, col: usize) -> usize {
     let mut x = 0;
     for c in rope.slice(start..end).chars() {
         let w = width(c, x);
-        if w > 0 && col < x + (w + 1) / 2 {
+        if w > 0 && col < x + w.div_ceil(2) {
             break;
         }
         x += w;
@@ -1800,6 +1804,49 @@ fn slice_line_view(base: LineView, chunks: &[(usize, usize)]) -> Vec<LineView> {
             }
         })
         .collect()
+}
+
+/// Buffers shown in more than one pane: how many more (`Editor::share`).
+static SHARED: std::sync::Mutex<std::collections::BTreeMap<BufferId, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// An editor lets go of its buffer: freed when no other pane shows it.
+fn release(id: BufferId) {
+    {
+        let mut shared = SHARED.locked();
+        if let Some(n) = shared.get_mut(&id) {
+            *n -= 1;
+            if *n == 0 {
+                shared.remove(&id);
+            }
+            return;
+        }
+    }
+    manager::global().locked().close(id);
+}
+
+/// Reads `path` into a new core buffer. The file is memory-mapped while
+/// the rope is built, so a big file isn't also held as a `String` (whose
+/// pages the allocator kept: a 160 MB file cost 160 MB more for good).
+fn open_buffer(path: &Path) -> std::io::Result<BufferId> {
+    let file = std::fs::File::open(path)?;
+    // SAFETY: the mapping lives only for this call. Another program
+    // truncating the file during these milliseconds could fault the read;
+    // editors accept that window. An empty file can't be mapped: it's "".
+    let map = match file.metadata()?.len() {
+        0 => None,
+        // SAFETY: the file is opened read-only; a change made by another program while it's mapped only garbles this read, which is UTF-8 checked.
+        _ => Some(unsafe { memmap2::Mmap::map(&file)? }),
+    };
+    let text = match &map {
+        Some(map) => std::str::from_utf8(map).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?,
+        None => "",
+    };
+    Ok(manager::global().locked().open(text))
+}
+
+/// A Markdown file, by its extension: the ones with a preview.
+pub fn is_markdown_path(path: &std::path::Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "mdown"))
 }
 
 #[cfg(test)]
@@ -2068,7 +2115,7 @@ mod tests {
     #[test]
     fn soft_word_wrap_slices_runs_moves_vertically_and_maps_clicks() {
         let mut e = Editor::new();
-        e.id = Some(manager::global().lock().unwrap().open("alpha beta gamma delta epsilon zeta\nshort\n"));
+        e.id = Some(manager::global().locked().open("alpha beta gamma delta epsilon zeta\nshort\n"));
         e.visible = 10;
         e.visible_cols.set(20);
         e.set_word_wrap(true);
@@ -2101,46 +2148,4 @@ mod tests {
         assert_eq!(e.pos_at_screen(1, 3), (0, lines[1].wrap_start + 3));
         assert_eq!(e.pos_at_screen(2, 1), (1, 1));
     }
-}
-
-/// Buffers shown in more than one pane: how many more (`Editor::share`).
-static SHARED: std::sync::Mutex<std::collections::BTreeMap<BufferId, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-
-/// An editor lets go of its buffer: freed when no other pane shows it.
-fn release(id: BufferId) {
-    {
-        let mut shared = SHARED.lock().unwrap();
-        if let Some(n) = shared.get_mut(&id) {
-            *n -= 1;
-            if *n == 0 {
-                shared.remove(&id);
-            }
-            return;
-        }
-    }
-    manager::global().lock().unwrap().close(id);
-}
-
-/// Reads `path` into a new core buffer. The file is memory-mapped while
-/// the rope is built, so a big file isn't also held as a `String` (whose
-/// pages the allocator kept: a 160 MB file cost 160 MB more for good).
-fn open_buffer(path: &Path) -> std::io::Result<BufferId> {
-    let file = std::fs::File::open(path)?;
-    // SAFETY: the mapping lives only for this call. Another program
-    // truncating the file during these milliseconds could fault the read;
-    // editors accept that window. An empty file can't be mapped: it's "".
-    let map = match file.metadata()?.len() {
-        0 => None,
-        _ => Some(unsafe { memmap2::Mmap::map(&file)? }),
-    };
-    let text = match &map {
-        Some(map) => std::str::from_utf8(map).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?,
-        None => "",
-    };
-    Ok(manager::global().lock().unwrap().open(text))
-}
-
-/// A Markdown file, by its extension: the ones with a preview.
-pub fn is_markdown_path(path: &std::path::Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "mdown"))
 }

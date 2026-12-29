@@ -124,7 +124,7 @@ pub fn rows() -> Vec<ConflictRow> {
                     }
                 }
                 Segment::Conflict(h) => {
-                    let i = index as i32;
+                    let i = index;
                     out.push(row(0, &format!("Conflict {} · lines {}–{}", index + 1, h.start_line, h.end_line), i));
                     let label = |name: &str, fallback: &str| if name.is_empty() { fallback.to_owned() } else { format!("{fallback} ({name})") };
                     out.push(row(5, &label(&h.current_label, "Current"), i));

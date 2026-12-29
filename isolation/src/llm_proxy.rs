@@ -10,12 +10,16 @@
 //! - Real auth header injection + stripping of container-supplied auth/host headers.
 //! - Full teardown removing the UDS socket file on [`Drop`].
 
+use korupsi_sync::LockExt;
 use std::collections::VecDeque;
+#[cfg(unix)]
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, JoinHandle};
+#[cfg(unix)]
+use std::thread;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 #[cfg(not(unix))]
@@ -138,13 +142,13 @@ impl LlmProxyGuard {
     /// Returns a snapshot of recorded audit entries.
     #[must_use]
     pub fn audit_log(&self) -> Vec<LlmAuditEntry> {
-        self.state.lock().unwrap().audit.clone()
+        self.state.locked().audit.clone()
     }
 
     /// Returns cumulative estimated spend for this session.
     #[must_use]
     pub fn spent_usd(&self) -> f64 {
-        self.state.lock().unwrap().spent_usd
+        self.state.locked().spent_usd
     }
 
     /// Validates an incoming HTTP request from the container and rewrites its
@@ -156,7 +160,7 @@ impl LlmProxyGuard {
         path: &str,
         headers: &[(String, String)],
     ) -> ProxyDecision {
-        let mut st = self.state.lock().unwrap();
+        let mut st = self.state.locked();
         let record = |st: &mut GuardState, code: u16, reason: &str| {
             st.audit.push(LlmAuditEntry {
                 method: method.to_owned(),

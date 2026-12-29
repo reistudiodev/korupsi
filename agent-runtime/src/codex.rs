@@ -38,10 +38,13 @@ pub struct CodexMcpServer {
     pub headers: Vec<(String, String)>,
 }
 
+/// Rewrites the engine's command to run somewhere else (a container).
+pub type RehostCommand = dyn Fn(&Command) -> io::Result<Command> + Send + Sync;
+
 /// Isolation Mode: turns the command an engine would run here into the one
 /// that runs it inside the container (`korupsi_isolation::rehost_codex`).
 #[derive(Clone)]
-pub struct Rehost(pub Arc<dyn Fn(&Command) -> io::Result<Command> + Send + Sync>);
+pub struct Rehost(pub Arc<RehostCommand>);
 
 impl std::fmt::Debug for Rehost {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

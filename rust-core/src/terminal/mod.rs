@@ -14,6 +14,7 @@
 mod snapshot;
 mod sys;
 
+use korupsi_sync::LockExt;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io;
@@ -157,7 +158,7 @@ struct Shared {
 impl Shared {
     fn wake(&self) {
         if !self.pending.swap(true, Ordering::AcqRel) {
-            if let Some(notify) = self.notify.lock().unwrap().as_ref() {
+            if let Some(notify) = self.notify.locked().as_ref() {
                 notify();
             }
         }
@@ -179,11 +180,11 @@ impl EventListener for Proxy {
         match event {
             Event::Wakeup | Event::MouseCursorDirty | Event::CursorBlinkingChange => shared.wake(),
             Event::Title(title) => {
-                *shared.title.lock().unwrap() = Some(title);
+                *shared.title.locked() = Some(title);
                 shared.wake();
             }
             Event::ResetTitle => {
-                *shared.title.lock().unwrap() = None;
+                *shared.title.locked() = None;
                 shared.wake();
             }
             Event::Bell => {
@@ -192,7 +193,7 @@ impl EventListener for Proxy {
             }
             Event::PtyWrite(text) => shared.reply(text),
             Event::ColorRequest(index, format) => {
-                let color = shared.palette.lock().unwrap().get(&index).copied();
+                let color = shared.palette.locked().get(&index).copied();
                 // Unknown slot: answer anyway, programs wait for a reply.
                 let rgb = color.unwrap_or(if index == 257 {
                     Rgb { r: 0, g: 0, b: 0 }
@@ -202,12 +203,12 @@ impl EventListener for Proxy {
                 shared.reply(format(rgb));
             }
             Event::TextAreaSizeRequest(format) => {
-                let size = *shared.size.lock().unwrap();
+                let size = *shared.size.locked();
                 shared.reply(format(size.window()));
             }
             Event::ClipboardStore(_, text) => {
                 if !shared.block_clipboard {
-                    *shared.clipboard.lock().unwrap() = Some(text);
+                    *shared.clipboard.locked() = Some(text);
                     shared.wake();
                 }
             }
@@ -215,7 +216,7 @@ impl EventListener for Proxy {
             // anything running in the shell could exfiltrate it.
             Event::ClipboardLoad(..) => {}
             Event::ChildExit(status) => {
-                *shared.exit_code.lock().unwrap() = sys::exit_code(status);
+                *shared.exit_code.locked() = sys::exit_code(status);
                 shared.exited.store(true, Ordering::Release);
                 shared.wake();
             }
@@ -255,7 +256,7 @@ fn sessions() -> &'static Mutex<HashMap<TerminalId, Arc<Session>>> {
 }
 
 fn session(id: TerminalId) -> Option<Arc<Session>> {
-    sessions().lock().unwrap().get(&id).cloned()
+    sessions().locked().get(&id).cloned()
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -312,7 +313,7 @@ pub fn open(options: Options, notify: Notify) -> io::Result<TerminalId> {
         })?;
 
     let session = Arc::new(Session { term, shared, master, thread: Mutex::new(Some(thread)) });
-    sessions().lock().unwrap().insert(id, session);
+    sessions().locked().insert(id, session);
     Ok(id)
 }
 
@@ -338,7 +339,7 @@ pub fn resize(id: TerminalId, size: Size) -> bool {
     let Some(session) = session(id) else { return false };
     let size = size.clamped();
     {
-        let mut current = session.shared.size.lock().unwrap();
+        let mut current = session.shared.size.locked();
         if *current == size {
             return true;
         }
@@ -466,7 +467,7 @@ pub fn selection_text(id: TerminalId) -> Option<String> {
 /// palette, 256 foreground, 257 background, 258 cursor.
 pub fn set_palette(id: TerminalId, colors: &[(usize, [u8; 3])]) -> bool {
     let Some(session) = session(id) else { return false };
-    let mut palette = session.shared.palette.lock().unwrap();
+    let mut palette = session.shared.palette.locked();
     for &(index, [r, g, b]) in colors {
         palette.insert(index, Rgb { r, g, b });
     }
@@ -478,9 +479,9 @@ pub fn info(id: TerminalId) -> Option<Info> {
     let session = session(id)?;
     let shared = &session.shared;
     let foreground = session.foreground_pgrp();
-    let title = shared.title.lock().unwrap().clone();
-    let exit_code = *shared.exit_code.lock().unwrap();
-    let clipboard = shared.clipboard.lock().unwrap().take();
+    let title = shared.title.locked().clone();
+    let exit_code = *shared.exit_code.locked();
+    let clipboard = shared.clipboard.locked().take();
     let info = Info {
         title,
         foreground: foreground.and_then(sys::process_name),
@@ -508,12 +509,12 @@ pub fn kill_foreground(id: TerminalId) -> bool {
 /// and is reaped on a background thread, so closing never blocks the UI.
 /// `notify` never runs after this returns.
 pub fn close(id: TerminalId) -> bool {
-    let Some(session) = sessions().lock().unwrap().remove(&id) else { return false };
-    session.shared.notify.lock().unwrap().take();
+    let Some(session) = sessions().locked().remove(&id) else { return false };
+    session.shared.notify.locked().take();
     session.send(Msg::Shutdown);
     // Joining here would block on a shell that ignores SIGHUP; the reaper
     // thread finishes on its own.
-    drop(session.thread.lock().unwrap().take());
+    drop(session.thread.locked().take());
     true
 }
 
@@ -522,5 +523,6 @@ fn is_shell(name: &str) -> bool {
 }
 
 // The tests drive `/bin/sh`, which Windows doesn't have.
-#[cfg(all(test, unix))]
+#[cfg(test)]
+#[cfg(unix)]
 mod tests;

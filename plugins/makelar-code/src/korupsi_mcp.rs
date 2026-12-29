@@ -174,7 +174,7 @@ pub fn search(query: &str) -> Vec<&'static Tool> {
             .sum()
     };
     let mut found: Vec<(u32, &'static Tool)> = catalog().iter().map(|t| (score(t), t)).filter(|(s, _)| *s > 0).collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
     found.into_iter().take(MAX_RESULTS).map(|(_, t)| t).collect()
 }
 

@@ -45,10 +45,10 @@ impl RuntimeKind {
     pub fn from_id(id: &str) -> Option<RuntimeKind> {
         let lower = id.trim().to_lowercase();
         match lower.as_str() {
-            "claude" | "claude-code" => Some(RuntimeKind::Claude),
+            "claude" | "claude-code" | "claude_code" | "claudecode" => Some(RuntimeKind::Claude),
             "grok" | "makelar" => Some(RuntimeKind::Grok),
             "antigravity" | "agy" => Some(RuntimeKind::Antigravity),
-            "codex" | "openai-codex" => Some(RuntimeKind::Codex),
+            "codex" | "codex-cli" | "openai-codex" => Some(RuntimeKind::Codex),
             "acp" => Some(RuntimeKind::Acp),
             "api" | "pi" | "openai-compat" => Some(RuntimeKind::Api),
             "custom" => Some(RuntimeKind::Custom),

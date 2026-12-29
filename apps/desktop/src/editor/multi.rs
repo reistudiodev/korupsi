@@ -7,6 +7,7 @@
 //! The primary caret stays in `cursor`/`anchor` (the find bar, the status
 //! bar and the input method follow it); the others are in `extra`.
 
+use korupsi_sync::LockExt;
 use editor_core::manager;
 
 use super::{char_at_col, col_of, Editor};
@@ -60,7 +61,7 @@ impl Editor {
         let n = all.len();
         let group = self.id.filter(|_| edit);
         if let Some(id) = group {
-            manager::global().lock().unwrap().begin_group(id);
+            manager::global().locked().begin_group(id);
         }
         let mut done: Vec<(Caret, bool)> = Vec::with_capacity(n);
         for (i, (c, primary)) in all.into_iter().enumerate().rev() {
@@ -80,7 +81,7 @@ impl Editor {
             done.push((self.primary(), primary));
         }
         if let Some(id) = group {
-            manager::global().lock().unwrap().end_group(id);
+            manager::global().locked().end_group(id);
         }
         let primary = done.iter().find(|(_, p)| *p).map(|(c, _)| *c).unwrap_or(done[0].0);
         self.extra = done.into_iter().filter(|(_, p)| !p).map(|(c, _)| c).collect();
@@ -295,7 +296,7 @@ mod tests {
 
     fn editor(text: &str) -> Editor {
         let mut e = Editor::new();
-        e.id = Some(manager::global().lock().unwrap().open(text));
+        e.id = Some(manager::global().locked().open(text));
         e
     }
 

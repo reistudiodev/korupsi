@@ -258,14 +258,7 @@ impl Grammar {
 }
 
 fn starts_with(chars: &[char], at: usize, prefix: &str) -> bool {
-    let mut k = at;
-    for p in prefix.chars() {
-        if chars.get(k) != Some(&p) {
-            return false;
-        }
-        k += 1;
-    }
-    true
+    prefix.chars().enumerate().all(|(k, p)| chars.get(at + k) == Some(&p))
 }
 
 #[cfg(test)]

@@ -145,13 +145,12 @@ impl LspUriTranslator {
             }
         };
         match value {
-            Value::String(s) => {
-                if (to_container && s.starts_with(&self.host_prefix))
-                    || (!to_container && s.starts_with(&self.container_prefix))
-                {
+            Value::String(s)
+                if ((to_container && s.starts_with(&self.host_prefix))
+                    || (!to_container && s.starts_with(&self.container_prefix)))
+                => {
                     *s = convert(s);
                 }
-            }
             Value::Array(items) => {
                 for item in items {
                     self.rewrite_json(item, to_container);

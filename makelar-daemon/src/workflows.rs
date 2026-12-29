@@ -63,7 +63,7 @@ fn executor(params: CreateSessionParams, turns: Arc<dyn TurnExecutor>) -> Workfl
         if let Some(m) = model.filter(|m| !m.is_empty()) {
             p.model = m.to_owned();
         }
-        let approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync> =
+        let approve: crate::daemon::ApproveFn =
             Arc::new(move |_tool, _input| if read_only { (false, Some("This step only reads.".into())) } else { (true, None) });
         turns.execute_turn("workflow", &p, prompt, Arc::new(|_, _| {}), approve)
     })
@@ -218,8 +218,8 @@ mod tests {
             _session_id: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            _emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            _request_approval: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            _emit: crate::daemon::EmitFn,
+            _request_approval: crate::daemon::ApproveFn,
         ) -> Result<String, String> {
             Ok(format!("did: {}", prompt.lines().next().unwrap_or_default()))
         }

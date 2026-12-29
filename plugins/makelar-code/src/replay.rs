@@ -147,7 +147,7 @@ const GROK_FIXTURES: &[(&str, &str, &str)] = &[
 fn grok_replay(name: &str, answer: &str, fixture: &str) -> State {
     use crate::agent::kind::EngineKind;
     use crate::agent::op::Reply;
-    use crate::engine::makelar::Translator;
+    use agent_runtime::grok::Translator;
     use agent_backends::acp::Core;
 
     let mut core = Core::new("/workspace", "ask", "mock-1", None);

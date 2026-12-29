@@ -200,14 +200,16 @@ pub fn strip_jsonc(input: &str) -> String {
     let mut i = 0;
     let mut in_str = false;
     while i < bytes.len() {
+        // `i` is always on a char boundary, so `chars().next()` only ends at the end.
         if in_str {
-            let ch = input[i..].chars().next().unwrap();
+            let Some(ch) = input[i..].chars().next() else { break };
             out.push(ch);
             i += ch.len_utf8();
-            if ch == '\\' && i < bytes.len() {
-                let next = input[i..].chars().next().unwrap();
-                out.push(next);
-                i += next.len_utf8();
+            if ch == '\\' {
+                if let Some(next) = input[i..].chars().next() {
+                    out.push(next);
+                    i += next.len_utf8();
+                }
             } else if ch == '"' {
                 in_str = false;
             }
@@ -229,7 +231,7 @@ pub fn strip_jsonc(input: &str) -> String {
             }
             i = (i + 2).min(bytes.len());
         } else {
-            let ch = input[i..].chars().next().unwrap();
+            let Some(ch) = input[i..].chars().next() else { break };
             out.push(ch);
             i += ch.len_utf8();
         }

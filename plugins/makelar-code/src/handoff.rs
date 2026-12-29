@@ -205,6 +205,7 @@ pub struct Imported {
 }
 
 /// The manifest of a handoff file, without unpacking the rest.
+#[cfg(test)]
 pub fn peek(file: &Path) -> Result<Manifest, String> {
     let out = Command::new("tar").arg("-xzOf").arg(file).arg("./manifest.json").output().map_err(|e| e.to_string())?;
     serde_json::from_slice::<Value>(&out.stdout).ok().and_then(|v| Manifest::from_json(&v)).ok_or_else(|| "This isn't a Korupsi handoff file.".to_string())

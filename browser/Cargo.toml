@@ -12,3 +12,6 @@ base64 = "0.22"
 getrandom = "0.4"
 korupsi-phone = { path = "../phone" }
 serde_json = { workspace = true }
+
+[lints]
+workspace = true

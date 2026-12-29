@@ -387,8 +387,8 @@ mod tests {
             _sid: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            _approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            emit: crate::daemon::EmitFn,
+            _approve: crate::daemon::ApproveFn,
         ) -> Result<String, String> {
             emit("delta", json!({ "text": format!("web:{prompt}") }));
             Ok(format!("web:{prompt}"))

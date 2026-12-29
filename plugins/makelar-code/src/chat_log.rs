@@ -116,29 +116,20 @@ pub fn sync(s: &State) {
     }
 }
 
+/// Whether a write to the log failed and it waits for a whole one (the
+/// renderer then tries again soon).
+pub fn needs_repair() -> bool {
+    log().as_ref().is_some_and(|l| l.log.is_broken())
+}
+
 /// Replaces the rows of items `ids`, and the activity line (a patch).
-/// Returns the log's path and new `seq` when anything changed.
+/// Returns the log's path and new `seq` when anything changed. A row the
+/// log doesn't have yet (or a failed write) gets the rows written instead,
+/// so no change is dropped.
 pub fn sync_items<'a>(s: &State, ids: impl IntoIterator<Item = &'a String>, status: bool) -> Option<(String, u64)> {
     let mut guard = log();
-    let log = &mut guard.as_mut()?.log;
-    let before = log.seq();
-    let mut rows: Vec<ChatRow> = ids
-        .into_iter()
-        .filter_map(|id| s.item(id).map(|i| ChatRow { id: format!("#{id}"), node: view::item(i, s), step: None }))
-        .collect();
-    if status && s.running {
-        rows.push(ChatRow {
-            id: format!("#{}", view::STATUS_ROW_ID),
-            node: view::status(s).id(view::STATUS_ROW_ID),
-            step: None,
-        });
-    }
-    for row in rows {
-        if let Err(e) = log.replace(&row) {
-            eprintln!("[claude-code] chat log: {e}");
-        }
-    }
-    (log.seq() != before).then(|| (log.path().display().to_string(), log.seq()))
+    let syncer = guard.as_mut()?;
+    syncer.items(s, ids, status).then(|| (syncer.log.path().display().to_string(), syncer.log.seq()))
 }
 
 /// Where the last turn began at the last write.
@@ -167,6 +158,43 @@ impl Syncer {
         Syncer { log, synced: None, tail_writes: 0, last_tail_rows: 0 }
     }
 
+    /// `sync_items`'s work: whether the log changed.
+    pub fn items<'a>(&mut self, s: &State, ids: impl IntoIterator<Item = &'a String>, status: bool) -> bool {
+        let before = (self.log.seq(), self.log.generation());
+        let mut rows: Vec<ChatRow> = ids
+            .into_iter()
+            .filter_map(|id| s.item(id).map(|i| ChatRow { id: format!("#{id}"), node: view::item(i, s), step: None }))
+            .collect();
+        if status && s.running {
+            rows.push(ChatRow {
+                id: format!("#{}", view::STATUS_ROW_ID),
+                node: view::status(s).id(view::STATUS_ROW_ID),
+                step: None,
+            });
+        }
+        let mut whole = self.log.is_broken();
+        for row in &rows {
+            if whole {
+                break;
+            }
+            match self.log.replace(row) {
+                Ok(true) => {}
+                Ok(false) => whole = true,
+                Err(e) => {
+                    eprintln!("[claude-code] chat log: {e}");
+                    whole = true;
+                }
+            }
+        }
+        if whole {
+            let written = if s.running { self.tail(s) } else { self.full(s) };
+            if let Err(e) = written {
+                eprintln!("[claude-code] chat log: {e}");
+            }
+        }
+        (self.log.seq(), self.log.generation()) != before
+    }
+
     /// Every row.
     pub fn full(&mut self, s: &State) -> io::Result<()> {
         let rows = rows_for(s);
@@ -178,11 +206,15 @@ impl Syncer {
     /// The rows from the last turn written on: what appending can change.
     /// Every row when anything before that turn may have changed.
     pub fn tail(&mut self, s: &State) -> io::Result<()> {
-        let Some(synced) = self.synced.as_ref().filter(|x| x.still_holds(s)) else { return self.full(s) };
+        let Some(synced) = self.synced.as_ref().filter(|x| x.still_holds(s) && !self.log.is_broken()) else { return self.full(s) };
         let (from_item, from_row) = (synced.turn_item, synced.turn_row);
         let rows = chatlog::rows_from(view::chat_blocks(s, from_item..s.items.len()), from_row);
         let total = from_row + rows.len();
-        self.log.set_tail(from_row, &rows)?;
+        if let Err(e) = self.log.set_tail(from_row, &rows) {
+            // The rows before the turn may be wrong too now: all of them.
+            eprintln!("[claude-code] chat log: {e}");
+            return self.full(s);
+        }
         self.tail_writes += 1;
         self.last_tail_rows = rows.len();
         self.remember(s, total, Some((from_item, rows.len())));
@@ -260,6 +292,29 @@ mod tests {
         let from_log: Vec<_> = rows_for(&s).into_iter().map(|r| (r.id, r.node.to_json(), r.step)).collect();
         assert_eq!(from_log, from_window);
         assert!(from_log.len() >= 4, "{from_log:?}");
+    }
+
+    fn syncer(name: &str) -> (Syncer, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("claude-chat-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("c.kcl");
+        (Syncer::new(ChatLog::create(&path).unwrap()), path)
+    }
+
+    /// A change to a row the log doesn't hold yet writes the rows, rather
+    /// than being dropped (the editor would show the old chat).
+    #[test]
+    fn a_change_to_a_row_the_log_lacks_still_reaches_it() {
+        let (mut syncer, path) = syncer("missing-row");
+        let mut s = turn();
+        syncer.full(&s).unwrap();
+        let rows_before = chatlog::read(&path).unwrap().len();
+        s.push(ItemKind::Notice { text: "A late note".into(), is_error: false });
+        let id = s.items.last().unwrap().id.clone();
+        assert!(syncer.items(&s, [&id], false));
+        let read = chatlog::read(&path).unwrap();
+        assert!(read.len() > rows_before);
+        assert!(read.iter().any(|r| r.node.to_string().contains("A late note")));
     }
 
     /// How long a full write of a real transcript takes:
@@ -434,7 +489,6 @@ mod tests {
         }
         let other = turn();
         check(&other, "another tab");
-        drop(check);
         // Only what can change rows before the last turn wrote everything.
         assert_eq!(fell_back, ["a question", "Focus View on", "a rewind", "another tab"], "of {steps} steps");
         let _ = std::fs::remove_dir_all(dir);

@@ -43,7 +43,7 @@ pub mod webhooks;
 pub mod workflow;
 
 pub use caps::Capabilities;
-pub use engine::RuntimeEngine;
+pub use engine::{Engine, RuntimeEngine};
 pub use event::{AskQuestion, Event, ModelUsageStats, RateLimitUpdate, Todo, TodoStatus};
 pub use failover::FailoverPolicy;
 pub use image::PreparedImage;

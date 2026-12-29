@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 
 use crate::client::{LspClient, Reply, ServerEvent};
 use crate::config::{root_for, Config};
+use crate::error::LspError;
 use crate::types::{Diagnostic, TextChange};
 
 /// How long a server may take to answer `initialize` (rust-analyzer on a
@@ -118,7 +119,7 @@ impl Lsp {
 
     /// A request about the open file `path`; the answer comes on the
     /// returned channel (an error when no server serves the file).
-    pub fn request(&self, path: &Path, method: &str, params: Value) -> Receiver<Result<Value, String>> {
+    pub fn request(&self, path: &Path, method: &str, params: Value) -> Receiver<Result<Value, LspError>> {
         let (reply, rx) = mpsc::channel();
         let _ = self.tx.send(Cmd::Request { path: path.to_owned(), method: method.to_owned(), params, reply });
         rx
@@ -196,7 +197,7 @@ impl Worker {
                         client.request(&method, params, reply);
                     }
                     None => {
-                        let _ = reply.send(Err("No language server for this file.".into()));
+                        let _ = reply.send(Err(LspError::NoServer));
                     }
                 },
                 Cmd::Capabilities { path, reply } => {
@@ -311,6 +312,7 @@ impl Worker {
         let client = match started {
             Ok(c) => Arc::new(c),
             Err(e) => {
+                let e = e.to_string();
                 self.tell_once(&cfg.name, &e);
                 server.failed = Some(e);
                 return server;

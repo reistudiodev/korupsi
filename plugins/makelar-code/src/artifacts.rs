@@ -146,7 +146,7 @@ pub fn diff_versions(prev: &Artifact, next: &Artifact) -> String {
 
 /// Renders a strict-CSP standalone HTML preview file on disk (safe offline
 /// preview without external network/filesystem access).
-#[allow(dead_code)]
+#[expect(dead_code, reason = "sandboxed artifact preview, not wired up yet")]
 pub fn write_sandboxed_preview(data_dir: &Path, artifact: &Artifact) -> Result<PathBuf, String> {
     write_sandboxed_preview_with_prev(data_dir, artifact, None)
 }
@@ -172,7 +172,7 @@ pub fn download_artifact(artifact: &Artifact) -> Result<PathBuf, String> {
 
 /// Builds a strict-CSP HTML document for previewing HTML, React/JSX, SVG,
 /// Mermaid, CSV/JSON Data Tables, or Markdown safely offline.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn render_sandboxed_html(artifact: &Artifact) -> String {
     render_sandboxed_html_with_runtime(artifact, None, None)
 }
@@ -1054,7 +1054,7 @@ fn inline_md(s: &str) -> String {
                 }
             }
         }
-        let ch = s[i..].chars().next().unwrap();
+        let Some(ch) = s[i..].chars().next() else { break };
         match ch {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),

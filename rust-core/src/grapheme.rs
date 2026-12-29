@@ -120,8 +120,7 @@ mod tests {
         let unit = "ab🇮🇩👨‍👩‍👧e\u{301}\r\n";
         let text = unit.repeat(400);
         let got = clusters(&text);
-        let expected: Vec<&str> = std::iter::repeat(["a", "b", "🇮🇩", "👨‍👩‍👧", "e\u{301}", "\r\n"])
-            .take(400)
+        let expected: Vec<&str> = std::iter::repeat_n(["a", "b", "🇮🇩", "👨‍👩‍👧", "e\u{301}", "\r\n"], 400)
             .flatten()
             .collect();
         assert_eq!(got, expected);

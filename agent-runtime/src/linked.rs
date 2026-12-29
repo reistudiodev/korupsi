@@ -45,7 +45,9 @@ pub fn list() -> Vec<Computer> {
 
 fn save(list: &[Computer]) -> Result<(), String> {
     let path = store().ok_or("No home folder")?;
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     let v: Vec<Value> = list.iter().map(|c| json!({ "id": c.id, "name": c.name, "address": c.address })).collect();
     std::fs::write(path, serde_json::to_vec_pretty(&v).unwrap_or_default()).map_err(|e| e.to_string())
 }

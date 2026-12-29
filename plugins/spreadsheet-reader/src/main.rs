@@ -76,7 +76,7 @@ impl SpreadsheetReader {
 
     fn total_pages(&self) -> usize {
         let total = self.filtered_indices().len();
-        if total == 0 { 1 } else { (total + PAGE_SIZE - 1) / PAGE_SIZE }
+        if total == 0 { 1 } else { total.div_ceil(PAGE_SIZE) }
     }
 
     /// Parse a file at `path` and populate state.
@@ -190,11 +190,11 @@ impl SpreadsheetReader {
             // First row as header.
             let header: Vec<String> = iter
                 .next()
-                .map(|row| row.iter().map(|cell| cell_to_string(cell)).collect())
+                .map(|row| row.iter().map(cell_to_string).collect())
                 .unwrap_or_default();
 
             let rows: Vec<Vec<String>> = iter
-                .map(|row| row.iter().map(|cell| cell_to_string(cell)).collect())
+                .map(|row| row.iter().map(cell_to_string).collect())
                 .collect();
 
             sheets.push(SheetData {
@@ -506,4 +506,77 @@ impl App for SpreadsheetReader {
 
 fn main() {
     run_app(SpreadsheetReader::default());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reader_with_rows(count: usize) -> SpreadsheetReader {
+        let rows = (0..count).map(|i| vec![format!("row {i}"), if i % 2 == 0 { "Even".into() } else { "odd".into() }]).collect();
+        SpreadsheetReader { sheets: vec![SheetData { name: "s".into(), header: vec!["name".into(), "kind".into()], rows }], ..Default::default() }
+    }
+
+    fn csv_file(name: &str, text: &str) -> String {
+        let path = std::env::temp_dir().join(format!("korupsi-sheet-{}-{name}", std::process::id()));
+        std::fs::write(&path, text).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn search_matches_any_cell_ignoring_case() {
+        let mut reader = reader_with_rows(4);
+        reader.search_query = "EVEN".into();
+        assert_eq!(reader.filtered_indices(), [0, 2]);
+    }
+
+    #[test]
+    fn a_page_holds_at_most_page_size_rows() {
+        let mut reader = reader_with_rows(PAGE_SIZE + 5);
+        reader.current_page = 1;
+        let (total, rows) = reader.page_indices();
+        assert_eq!((total, rows.len(), reader.total_pages()), (PAGE_SIZE + 5, 5, 2));
+    }
+
+    #[test]
+    fn a_page_past_the_end_shows_the_last_one() {
+        let mut reader = reader_with_rows(3);
+        reader.current_page = 9;
+        assert_eq!(reader.page_indices().1, [0, 1, 2]);
+    }
+
+    #[test]
+    fn an_empty_sheet_has_one_page() {
+        assert_eq!(reader_with_rows(0).total_pages(), 1);
+    }
+
+    #[test]
+    fn csv_reads_the_header_and_ragged_rows() {
+        let path = csv_file("ragged.csv", "a,b\n1,2\n3\n");
+        let (sheets, name) = SpreadsheetReader::parse_file(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(sheets[0].header, ["a", "b"]);
+        assert_eq!(sheets[0].rows, [vec!["1", "2"], vec!["3"]]);
+        assert!(name.ends_with("ragged.csv"));
+    }
+
+    #[test]
+    fn tsv_splits_on_tabs() {
+        let path = csv_file("tabs.tsv", "a\tb\n1\t2\n");
+        let (sheets, _) = SpreadsheetReader::parse_file(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(sheets[0].rows, [vec!["1", "2"]]);
+    }
+
+    #[test]
+    fn an_unknown_extension_is_refused() {
+        let error = SpreadsheetReader::parse_file("/tmp/notes.pdf").err().unwrap_or_default();
+        assert!(error.starts_with("Unsupported file format: .pdf"), "{error}");
+    }
+
+    #[test]
+    fn whole_floats_show_without_a_fraction() {
+        assert_eq!(cell_to_string(&calamine::Data::Float(3.0)), "3");
+        assert_eq!(cell_to_string(&calamine::Data::Float(2.5)), "2.5");
+    }
 }

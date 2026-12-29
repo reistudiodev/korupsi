@@ -8,6 +8,7 @@ description = "Container & microVM isolation runtime, safe ingest, UDS egress pr
 publish = false
 
 [dependencies]
+korupsi-sync.workspace = true
 korupsi_plugin_sdk = { path = "../plugin-sdk" }
 korupsi-net-bridge = { path = "net-bridge" }
 serde.workspace = true
@@ -18,3 +19,6 @@ getrandom = "0.3"
 sha2 = "0.11"
 base64 = "0.22"
 agent-backends = { path = "../agent-backends" }
+
+[lints]
+workspace = true

@@ -1,0 +1,4 @@
+# The code keeps long lines (one call or chain per line) rather than
+# rustfmt's 100-column default; this setting changes the fewest lines.
+max_width = 160
+use_small_heuristics = "Max"

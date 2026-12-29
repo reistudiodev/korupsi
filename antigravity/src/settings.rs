@@ -395,9 +395,7 @@ mod tests {
     #[test]
     fn saving_keeps_agys_other_keys_and_drops_stale_ones() {
         let mut doc = serde_json::json!({ "verbosity": "high", "securityMode": "strict", "permissions": { "ask": ["x"] } });
-        let mut s = AntigravitySettings::default();
-        s.tool_permission = "strict".into();
-        s.enable_credit_overages = true;
+        let s = AntigravitySettings { tool_permission: "strict".into(), enable_credit_overages: true, ..AntigravitySettings::default() };
         s.merge_into(&mut doc, vec!["mcp(*)".into()], Vec::new());
         assert_eq!(doc["verbosity"], "high");
         assert!(doc.get("securityMode").is_none());
@@ -410,8 +408,7 @@ mod tests {
     #[test]
     fn the_orchestrator_roles_are_agys_keys() {
         let mut doc = serde_json::json!({ "orchestrator": { "planner": "old", "other": 1 } });
-        let mut s = AntigravitySettings::default();
-        s.orchestrator_executor = "gemini-4-hydrogen-medium".into();
+        let mut s = AntigravitySettings { orchestrator_executor: "gemini-4-hydrogen-medium".into(), ..AntigravitySettings::default() };
         s.merge_into(&mut doc, Vec::new(), Vec::new());
         assert_eq!(doc["orchestrator"], serde_json::json!({ "executor": "gemini-4-hydrogen-medium", "other": 1 }));
         s.orchestrator_executor.clear();

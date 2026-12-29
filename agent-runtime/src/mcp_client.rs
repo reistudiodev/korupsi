@@ -15,6 +15,9 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+/// Requests waiting for their response, by JSON-RPC id.
+type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServerConfig {
     Stdio {
@@ -81,7 +84,7 @@ pub fn namespace_tool(server: &str, tool: &str) -> String {
 struct StdioConn {
     child: Mutex<Child>,
     stdin: Mutex<ChildStdin>,
-    pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>,
+    pending: Pending,
     next_id: AtomicU64,
 }
 
@@ -99,7 +102,7 @@ impl StdioConn {
         let mut child = cmd.spawn().map_err(|e| format!("spawn MCP `{command}`: {e}"))?;
         let stdin = child.stdin.take().ok_or("MCP server has no stdin")?;
         let stdout = child.stdout.take().ok_or("MCP server has no stdout")?;
-        let pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>> = Arc::new(Mutex::new(HashMap::new()));
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let reader_pending = Arc::clone(&pending);
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {

@@ -1,6 +1,16 @@
 //! C ABI for `diff`: a diff lives here under an id (like buffers), and a
 //! view asks for the rows it draws. Panic-free and callable from any
 //! thread; opening a diff (the slow part) is meant for a background thread.
+//!
+//! # Safety
+//!
+//! The functions that take raw pointers are `unsafe`. The caller promises:
+//! - each `(ptr, len)` pair is `len` readable bytes, or `ptr` is NULL and
+//!   `len` is 0;
+//! - each `out_len` is NULL or a writable `u64`;
+//! - memory handed out here is freed once, with its `*_free` function;
+//! - a callback's `ctx` stays valid, and usable from any thread, until the
+//!   callback's last call.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -44,14 +54,16 @@ fn read_file(path: &str) -> Vec<u8> {
 /// Diffs two files (an empty path, or a missing file, is empty: a new or
 /// deleted file). Returns the diff's id; 0 if diffing failed.
 #[no_mangle]
-pub extern "C" fn diff_open_files(before_path: *const u8, before_len: u64, after_path: *const u8, after_len: u64) -> DiffId {
+pub unsafe extern "C" fn diff_open_files(before_path: *const u8, before_len: u64, after_path: *const u8, after_len: u64) -> DiffId {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (before, after) = unsafe { (read_str(before_path, before_len), read_str(after_path, after_len)) };
     catch_unwind(|| insert(LineDiff::new(read_file(before), read_file(after)))).unwrap_or(0)
 }
 
 /// Diffs two texts (bytes). Returns the diff's id; 0 if diffing failed.
 #[no_mangle]
-pub extern "C" fn diff_open_bytes(before: *const u8, before_len: u64, after: *const u8, after_len: u64) -> DiffId {
+pub unsafe extern "C" fn diff_open_bytes(before: *const u8, before_len: u64, after: *const u8, after_len: u64) -> DiffId {
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let (before, after) = unsafe { (read_bytes(before, before_len).to_vec(), read_bytes(after, after_len).to_vec()) };
     catch_unwind(AssertUnwindSafe(|| insert(LineDiff::new(before, after)))).unwrap_or(0)
 }
@@ -188,9 +200,12 @@ fn header(d: &LineDiff, hunk: usize) -> String {
 }
 
 #[no_mangle]
-pub extern "C" fn diff_rows_free(rows: DiffRows) {
-    crate::ffi::rust_bytes_free(rows.rows.cast());
-    crate::ffi::rust_bytes_free(rows.text);
+pub unsafe extern "C" fn diff_rows_free(rows: DiffRows) {
+    // SAFETY: both came from `malloc_copy*`; the caller frees the rows once.
+    unsafe {
+        crate::ffi::rust_bytes_free(rows.rows.cast());
+        crate::ffi::rust_bytes_free(rows.text);
+    }
 }
 
 /// Where a hunk's header is in each layout.
@@ -232,7 +247,7 @@ pub extern "C" fn diff_change_ids(id: DiffId, hunk: u64) -> DiffRanges {
 /// atomically and keeps its permissions. Returns NULL on success, else a
 /// one-line message (free with `rust_bytes_free`, `error_len` set).
 #[no_mangle]
-pub extern "C" fn diff_apply(
+pub unsafe extern "C" fn diff_apply(
     id: DiffId,
     ranges: *const u64,
     range_count: u64,
@@ -243,20 +258,21 @@ pub extern "C" fn diff_apply(
 ) -> *mut u8 {
     let fail = |message: String| {
         if !error_len.is_null() {
+            // SAFETY: `error_len` is non-NULL here and writable (module docs: Safety).
             unsafe { *error_len = message.len() as u64 };
         }
         malloc_copy(message.as_bytes())
     };
     let Some(d) = get(id) else { return fail("The diff is no longer open.".into()) };
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let path = unsafe { read_str(out_path, out_path_len) };
     if path.is_empty() {
         return fail("No file to write.".into());
     }
+    // SAFETY: the caller passes readable `(ptr, len)` pairs (module docs: Safety).
     let pairs = unsafe { read_bytes(ranges.cast(), range_count * 16) };
-    let selected: Vec<Range<u64>> = pairs
-        .chunks_exact(16)
-        .map(|p| u64::from_ne_bytes(p[..8].try_into().unwrap())..u64::from_ne_bytes(p[8..].try_into().unwrap()))
-        .collect();
+    let (words, _) = pairs.as_chunks::<8>();
+    let selected: Vec<Range<u64>> = words.chunks_exact(2).map(|w| u64::from_ne_bytes(w[0])..u64::from_ne_bytes(w[1])).collect();
     let result = catch_unwind(AssertUnwindSafe(|| crate::diff::write_atomic(Path::new(path), &d.apply(&selected, invert))));
     match result {
         Ok(Ok(())) => std::ptr::null_mut(),
@@ -272,46 +288,54 @@ mod tests {
 
     #[test]
     fn rows_text_and_apply_through_the_ffi() {
-        let (a, b) = ("a\nb\n", "a\nB\n");
-        let id = diff_open_bytes(a.as_ptr(), a.len() as u64, b.as_ptr(), b.len() as u64);
-        assert_ne!(id, 0);
-        let info = diff_info(id);
-        assert_eq!((info.added, info.removed, info.hunks, info.unified_rows), (1, 1, 1, 4));
+        // SAFETY: every pointer passed in points at live local data of the
+        // length given, and everything handed out is freed once.
+        unsafe {
+            let (a, b) = ("a\nb\n", "a\nB\n");
+            let id = diff_open_bytes(a.as_ptr(), a.len() as u64, b.as_ptr(), b.len() as u64);
+            assert_ne!(id, 0);
+            let info = diff_info(id);
+            assert_eq!((info.added, info.removed, info.hunks, info.unified_rows), (1, 1, 1, 4));
 
-        let rows = diff_rows(id, false, 0, 10);
-        let all = unsafe { std::slice::from_raw_parts(rows.rows, rows.count as usize) };
-        let text = unsafe { std::slice::from_raw_parts(rows.text, rows.text_len as usize) };
-        let at = |c: &DiffRowCell| std::str::from_utf8(&text[c.text_start as usize..(c.text_start + c.text_len) as usize]).unwrap().to_string();
-        assert_eq!(at(&all[0].left), "@@ -1,2 +1,2 @@");
-        assert_eq!((all[2].left.kind, at(&all[2].left), all[2].left.change_id), (2, "b".to_string(), 1));
-        assert_eq!((all[3].left.kind, at(&all[3].left), all[3].left.line), (3, "B".to_string(), 2));
-        diff_rows_free(rows);
+            let rows = diff_rows(id, false, 0, 10);
+            // `diff_rows` returned `count` rows at `rows`.
+            let all = std::slice::from_raw_parts(rows.rows, rows.count as usize);
+            // and `text_len` bytes of text at `text`.
+            let text = std::slice::from_raw_parts(rows.text, rows.text_len as usize);
+            let at = |c: &DiffRowCell| std::str::from_utf8(&text[c.text_start as usize..(c.text_start + c.text_len) as usize]).unwrap().to_string();
+            assert_eq!(at(&all[0].left), "@@ -1,2 +1,2 @@");
+            assert_eq!((all[2].left.kind, at(&all[2].left), all[2].left.change_id), (2, "b".to_string(), 1));
+            assert_eq!((all[3].left.kind, at(&all[3].left), all[3].left.line), (3, "B".to_string(), 2));
+            diff_rows_free(rows);
 
-        // Split: each side's context line is from its own file, even where
-        // the line numbers differ.
-        let (a, b) = ("x\nkeep\n", "new\nx\nkeep\n");
-        let moved = diff_open_bytes(a.as_ptr(), a.len() as u64, b.as_ptr(), b.len() as u64);
-        let split = diff_rows(moved, true, 0, 10);
-        let rows = unsafe { std::slice::from_raw_parts(split.rows, split.count as usize) };
-        let text = unsafe { std::slice::from_raw_parts(split.text, split.text_len as usize) };
-        let at = |c: &DiffRowCell| std::str::from_utf8(&text[c.text_start as usize..(c.text_start + c.text_len) as usize]).unwrap().to_string();
-        let keep = rows.iter().find(|r| r.left.kind == 1 && at(&r.left) == "keep").unwrap();
-        assert_eq!((keep.left.line, keep.right.line, at(&keep.right)), (2, 3, "keep".to_string()));
-        diff_rows_free(split);
-        diff_close(moved);
+            // Split: each side's context line is from its own file, even where
+            // the line numbers differ.
+            let (a, b) = ("x\nkeep\n", "new\nx\nkeep\n");
+            let moved = diff_open_bytes(a.as_ptr(), a.len() as u64, b.as_ptr(), b.len() as u64);
+            let split = diff_rows(moved, true, 0, 10);
+            // `diff_rows` returned `count` rows at `rows`.
+            let rows = std::slice::from_raw_parts(split.rows, split.count as usize);
+            // and `text_len` bytes of text at `text`.
+            let text = std::slice::from_raw_parts(split.text, split.text_len as usize);
+            let at = |c: &DiffRowCell| std::str::from_utf8(&text[c.text_start as usize..(c.text_start + c.text_len) as usize]).unwrap().to_string();
+            let keep = rows.iter().find(|r| r.left.kind == 1 && at(&r.left) == "keep").unwrap();
+            assert_eq!((keep.left.line, keep.right.line, at(&keep.right)), (2, 3, "keep".to_string()));
+            diff_rows_free(split);
+            diff_close(moved);
 
-        let dir = std::env::temp_dir().join(format!("korupsi-diff-ffi-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let out = dir.join("out.txt");
-        let out_path = out.to_string_lossy().into_owned();
-        let all_ids = diff_change_ids(id, u64::MAX);
-        let mut len = 0u64;
-        let err = diff_apply(id, all_ids.ranges, all_ids.count, false, out_path.as_ptr(), out_path.len() as u64, &mut len);
-        assert!(err.is_null());
-        assert_eq!(std::fs::read_to_string(&out).unwrap(), "a\nB\n");
-        crate::ffi::rust_bytes_free(all_ids.ranges.cast());
-        diff_close(id);
-        assert_eq!(diff_info(id).hunks, 0, "closed");
-        let _ = std::fs::remove_dir_all(&dir);
+            let dir = std::env::temp_dir().join(format!("korupsi-diff-ffi-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let out = dir.join("out.txt");
+            let out_path = out.to_string_lossy().into_owned();
+            let all_ids = diff_change_ids(id, u64::MAX);
+            let mut len = 0u64;
+            let err = diff_apply(id, all_ids.ranges, all_ids.count, false, out_path.as_ptr(), out_path.len() as u64, &mut len);
+            assert!(err.is_null());
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), "a\nB\n");
+            crate::ffi::rust_bytes_free(all_ids.ranges.cast());
+            diff_close(id);
+            assert_eq!(diff_info(id).hunks, 0, "closed");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

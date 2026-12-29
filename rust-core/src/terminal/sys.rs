@@ -23,10 +23,12 @@ pub struct Master(
 #[cfg(unix)]
 pub fn master(pty: &Pty) -> io::Result<Master> {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    // SAFETY: `dup` of a descriptor the `Pty` keeps open; failure is checked below.
     let fd = unsafe { libc::dup(pty.file().as_raw_fd()) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
+    // SAFETY: `fd` is a fresh descriptor from `dup` that nothing else owns.
     Ok(Master(unsafe { OwnedFd::from_raw_fd(fd) }))
 }
 
@@ -40,6 +42,7 @@ pub fn master(pty: &Pty) -> io::Result<Master> {
 #[cfg(unix)]
 pub fn foreground_pgrp(master: &Master) -> Option<i32> {
     use std::os::fd::AsRawFd;
+    // SAFETY: `tcgetpgrp` on an open descriptor only reads.
     let pgrp = unsafe { libc::tcgetpgrp(master.0.as_raw_fd()) };
     (pgrp > 0).then_some(pgrp)
 }
@@ -52,14 +55,14 @@ pub fn foreground_pgrp(master: &Master) -> Option<i32> {
     // console host ConPTY adds.
     let job = procs
         .iter()
-        .filter(|p| p.parent == shell && !p.name.eq_ignore_ascii_case("conhost.exe") && !p.name.eq_ignore_ascii_case("OpenConsole.exe"))
-        .last()
+        .rfind(|p| p.parent == shell && !p.name.eq_ignore_ascii_case("conhost.exe") && !p.name.eq_ignore_ascii_case("OpenConsole.exe"))
         .map(|p| p.pid);
     Some(job.unwrap_or(shell) as i32)
 }
 
 #[cfg(unix)]
 pub fn kill_group(pgrp: i32) -> bool {
+    // SAFETY: `kill` takes no pointers; a stale group just fails.
     unsafe { libc::kill(-pgrp, libc::SIGKILL) == 0 }
 }
 
@@ -92,20 +95,24 @@ pub fn exit_code(status: ExitStatus) -> Option<i32> {
 #[cfg(target_os = "macos")]
 pub fn process_name(pid: i32) -> Option<String> {
     let mut buf = [0u8; 256];
+    // SAFETY: `proc_name` writes at most `buf.len()` bytes into `buf`.
     let len = unsafe { libc::proc_name(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
     (len > 0).then(|| String::from_utf8_lossy(&buf[..len as usize]).into_owned())
 }
 
 #[cfg(target_os = "macos")]
 pub fn process_cwd(pid: i32) -> Option<String> {
+    // SAFETY: `proc_vnodepathinfo` is plain C data; all zeros is valid.
     let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as i32;
+    // SAFETY: `proc_pidinfo` writes at most `size` bytes into `info`.
     let read = unsafe {
         libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&mut info as *mut libc::proc_vnodepathinfo).cast(), size)
     };
     if read != size {
         return None;
     }
+    // SAFETY: the kernel NUL-terminates `vip_path`, which started zeroed.
     let path = unsafe { std::ffi::CStr::from_ptr(info.pvi_cdir.vip_path.as_ptr().cast()) };
     let path = path.to_string_lossy();
     (!path.is_empty()).then(|| path.into_owned())
@@ -151,6 +158,7 @@ mod windows {
     /// Every process, in the snapshot's (creation) order.
     pub fn processes() -> Vec<Proc> {
         let mut out = Vec::new();
+        // SAFETY: the snapshot handle is checked and closed once; `entry` is a live, sized PROCESSENTRY32W.
         unsafe {
             let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
             if snap == INVALID_HANDLE_VALUE {

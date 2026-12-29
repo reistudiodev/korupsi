@@ -23,7 +23,7 @@ use crate::{lsp, refresh_editor, AppWindow, CompletionRow, PopBlock, State};
 /// Rows the completion list shows at once.
 const ROWS: usize = 10;
 
-type Answer = Receiver<Result<Value, String>>;
+type Answer = Receiver<Result<Value, korupsi_lsp::LspError>>;
 
 struct Item {
     label: String,
@@ -133,7 +133,7 @@ pub fn when_answered_result(rx: Answer, done: impl FnOnce(Result<Value, String>)
     let mut done = Some(done);
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(16), in_window!(move || {
         let answer = match rx.try_recv() {
-            Ok(a) => a,
+            Ok(a) => a.map_err(String::from),
             Err(std::sync::mpsc::TryRecvError::Empty) if started.elapsed() < Duration::from_secs(30) => return,
             Err(_) => Err("The language server didn't answer.".into()),
         };

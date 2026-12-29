@@ -1,5 +1,6 @@
 //! The computer's address and names, as the phone should use them.
 
+use korupsi_sync::LockExt;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
 /// The LAN address phones can reach: the one the OS would route outward
@@ -70,12 +71,12 @@ pub fn tailscale() -> Option<Tailnet> {
     use std::time::Instant;
     static CACHE: Mutex<Option<(Instant, Option<Tailnet>)>> = Mutex::new(None);
     static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let cached = CACHE.lock().unwrap().clone();
+    let cached = CACHE.locked().clone();
     let stale = cached.as_ref().is_none_or(|(at, _)| at.elapsed() > TAILSCALE_FRESH);
     if stale && !ASKING.swap(true, std::sync::atomic::Ordering::SeqCst) {
         std::thread::spawn(|| {
             let found = tailscale_status();
-            *CACHE.lock().unwrap() = Some((Instant::now(), found));
+            *CACHE.locked() = Some((Instant::now(), found));
             ASKING.store(false, std::sync::atomic::Ordering::SeqCst);
         });
     }
@@ -106,6 +107,25 @@ fn run(program: &str, args: &[&str]) -> Option<String> {
     (out.status.success() && !text.is_empty()).then_some(text)
 }
 
+/// How busy this computer is: the 1-minute load average
+/// over the CPU count (1.0 = every core busy), or None where it can't be
+/// read (Windows).
+pub fn load() -> Option<f64> {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+    #[cfg(unix)]
+    {
+        let mut avg = [0f64; 3];
+        // SAFETY: getloadavg writes at most `nelem` doubles into `avg`.
+        let n = unsafe { libc::getloadavg(avg.as_mut_ptr(), 3) };
+        (n >= 1).then(|| avg[0] / cores)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = cores;
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -124,24 +144,5 @@ mod tests {
     fn names_and_address() {
         assert!(!super::host_name().is_empty());
         let _ = super::lan_address();
-    }
-}
-
-/// How busy this computer is: the 1-minute load average
-/// over the CPU count (1.0 = every core busy), or None where it can't be
-/// read (Windows).
-pub fn load() -> Option<f64> {
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
-    #[cfg(unix)]
-    {
-        let mut avg = [0f64; 3];
-        // SAFETY: getloadavg writes at most `nelem` doubles into `avg`.
-        let n = unsafe { libc::getloadavg(avg.as_mut_ptr(), 3) };
-        (n >= 1).then(|| avg[0] / cores)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = cores;
-        None
     }
 }

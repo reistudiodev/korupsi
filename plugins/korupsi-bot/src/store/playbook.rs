@@ -223,7 +223,7 @@ pub fn parse_team_md(raw: &str) -> Result<Playbook, String> {
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "one out-parameter per frontmatter field")]
 fn parse_frontmatter(
     fm: &str,
     version: &mut u8,

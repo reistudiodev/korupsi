@@ -43,7 +43,7 @@ impl Text {
                 starts.push(i + 1);
             }
         }
-        if *starts.last().unwrap() != bytes.len() {
+        if starts.last() != Some(&bytes.len()) {
             starts.push(bytes.len());
         }
         Text { bytes, starts }
@@ -440,11 +440,11 @@ mod tests {
     fn only_the_selected_lines() {
         let d = diff("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n");
         let e = d.added_id(4);
-        assert_eq!(text(d.apply(&[e..e + 1], false)), "a\nb\nc\nd\ne\n");
+        assert_eq!(text(d.apply(std::slice::from_ref(&(e..e + 1)), false)), "a\nb\nc\nd\ne\n");
         // Half a replacement: "b" removed, "B" not added.
-        assert_eq!(text(d.apply(&[1..2], false)), "a\nc\nd\n");
+        assert_eq!(text(d.apply(std::slice::from_ref(&(1..2)), false)), "a\nc\nd\n");
         // Everything but "e": what discarding "e" leaves.
-        assert_eq!(text(d.apply(&[e..e + 1], true)), "a\nB\nc\nd\n");
+        assert_eq!(text(d.apply(std::slice::from_ref(&(e..e + 1)), true)), "a\nB\nc\nd\n");
     }
 
     #[test]

@@ -10,12 +10,14 @@
 //! columns.
 
 pub mod client;
+pub mod error;
 pub mod config;
 pub mod manager;
 pub mod types;
 
 pub use client::{LspClient, ServerEvent};
 pub use config::{Config, ServerConfig};
+pub use error::LspError;
 pub use manager::{Event, Lsp, Responder};
 pub use types::{Diagnostic, Position, Range, Severity, TextChange};
 

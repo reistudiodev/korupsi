@@ -3,6 +3,7 @@
 //! a model change), the transcript it follows, and shell commands (which
 //! belong to the bridge: they outlive a phone's connection).
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
@@ -165,7 +166,7 @@ impl Session {
             return false;
         };
         let scope = admitted.scope;
-        *self.who.lock().unwrap() = (admitted.device.clone(), scope);
+        *self.who.locked() = (admitted.device.clone(), scope);
         let Some(response) = codec::accept_response(request) else {
             self.write(&codec::reject_response("400 Bad Request"));
             return false;
@@ -177,7 +178,7 @@ impl Session {
             self.send(json!({ "type": "paired", "token": token, "port": self.hub.port.load(std::sync::atomic::Ordering::SeqCst), "name": name }));
         }
         let (cwd, mode, model) = {
-            let s = self.state.lock().unwrap();
+            let s = self.state.locked();
             (s.cwd.clone(), s.permission_mode.clone(), s.model.clone())
         };
         let mut welcome = json!({
@@ -206,8 +207,7 @@ impl Session {
         let runs: Vec<Value> = self
             .hub
             .runs
-            .lock()
-            .unwrap()
+            .locked()
             .iter()
             .map(|(id, r)| json!({ "id": id, "command": r.command, "output": r.output }))
             .collect();
@@ -217,16 +217,16 @@ impl Session {
 
     /// The paired device's id.
     pub fn device(&self) -> String {
-        self.who.lock().unwrap().0.clone()
+        self.who.locked().0.clone()
     }
 
     pub fn scope(&self) -> Scope {
-        self.who.lock().unwrap().1
+        self.who.locked().1
     }
 
     /// The desktop changed what this phone may do; it hears about it.
     pub fn set_scope(&self, scope: Scope) {
-        self.who.lock().unwrap().1 = scope;
+        self.who.locked().1 = scope;
         self.send(json!({ "type": "scope", "scope": scope.as_str() }));
     }
 
@@ -236,7 +236,7 @@ impl Session {
         if self.closed.load(Ordering::SeqCst) || !self.client_active.load(Ordering::SeqCst) {
             return false;
         }
-        self.state.lock().unwrap().claude_session_id.as_deref() == Some(id)
+        self.state.locked().claude_session_id.as_deref() == Some(id)
     }
 
     pub fn close(&self) {
@@ -247,11 +247,11 @@ impl Session {
         self.stop_dir_watch();
         self.finish_in_background();
         self.hub.remove_live(self.id);
-        let _ = self.stream.lock().unwrap().shutdown(Shutdown::Both);
+        let _ = self.stream.locked().shutdown(Shutdown::Both);
     }
 
     fn write(&self, bytes: &[u8]) {
-        let _ = self.stream.lock().unwrap().write_all(bytes);
+        let _ = self.stream.locked().write_all(bytes);
     }
 
     pub fn send(&self, message: Value) {
@@ -291,7 +291,7 @@ impl Session {
             "interrupt" => self.interrupt(),
             "newChat" => {
                 {
-                    let mut s = self.state.lock().unwrap();
+                    let mut s = self.state.locked();
                     s.watching_desktop = false;
                     s.awaiting_desktop_new_chat = false;
                     s.last_desktop_chat = None;
@@ -299,13 +299,13 @@ impl Session {
                 self.stop_claude(true);
             }
             "exec" => {
-                let cwd = self.state.lock().unwrap().cwd.clone();
+                let cwd = self.state.locked().cwd.clone();
                 self.hub.exec(&text("id"), &text("command"), &cwd)
             }
             "kill" => self.hub.kill_run(&text("id")),
             "setCwd" => self.set_cwd(&text("cwd")),
             "listDir" => {
-                let path = msg["path"].as_str().map(str::to_owned).unwrap_or_else(|| self.state.lock().unwrap().cwd.to_string_lossy().into());
+                let path = msg["path"].as_str().map(str::to_owned).unwrap_or_else(|| self.state.locked().cwd.to_string_lossy().into());
                 self.list_dir(&path)
             }
             "registerPush" => {
@@ -328,10 +328,10 @@ impl Session {
     // ── Live Desktop Sync ────────────────────────────────────────────────
 
     fn send_sessions(&self) {
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         if let Some(snap) = self.hub.desktop_snapshot_for(&cwd) {
             let current = {
-                let mut s = self.state.lock().unwrap();
+                let mut s = self.state.locked();
                 let cur = s.claude_session_id.clone().or_else(|| snap.current.clone());
                 s.last_pushed_sessions = Some((snap.sessions.clone(), cur.clone()));
                 cur
@@ -339,9 +339,9 @@ impl Session {
             self.send(json!({ "type": "sessions", "sessions": snap.sessions, "current": current }));
             return;
         }
-        let current = self.state.lock().unwrap().claude_session_id.clone();
+        let current = self.state.locked().claude_session_id.clone();
         let sessions = history::list_sessions(&home(), &cwd);
-        self.state.lock().unwrap().last_pushed_sessions = Some((sessions.clone(), current.clone()));
+        self.state.locked().last_pushed_sessions = Some((sessions.clone(), current.clone()));
         self.send(json!({ "type": "sessions", "sessions": sessions, "current": current }));
     }
 
@@ -369,14 +369,14 @@ impl Session {
         if self.closed.load(Ordering::SeqCst) || !self.upgraded.load(Ordering::SeqCst) {
             return;
         }
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         if canonical_workspace(&cwd) != snapshot.workspace {
             return;
         }
 
         // 1. Push updated chat list if it changed since last push to this phone.
         let sessions_msg = {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             let current = s.claude_session_id.clone().or_else(|| snapshot.current.clone());
             let next_key = (snapshot.sessions.clone(), current.clone());
             if s.last_pushed_sessions.as_ref() != Some(&next_key) {
@@ -392,7 +392,7 @@ impl Session {
 
         // 2. If this phone started a new chat via desktop, bind to the active live tab.
         let target_id = {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             if s.awaiting_desktop_new_chat {
                 if let Some(ref cur) = snapshot.current {
                     if snapshot.live_chats.get(cur).is_some_and(|c| c.running || !c.items.is_empty()) {
@@ -411,7 +411,7 @@ impl Session {
         if let Some(live) = snapshot.find_live_chat(&sid) {
             self.hub.follow_chat(&live.id);
             let (changed, promoted_from, should_stop_tail) = {
-                let mut s = self.state.lock().unwrap();
+                let mut s = self.state.locked();
                 // Do not clobber a phone-owned local `claude -p` turn.
                 if s.claude.is_some() {
                     return;
@@ -440,7 +440,7 @@ impl Session {
         } else {
             // The chat was closed on desktop while this phone was watching it.
             let was_running = {
-                let mut s = self.state.lock().unwrap();
+                let mut s = self.state.locked();
                 if !s.watching_desktop {
                     return;
                 }
@@ -458,7 +458,7 @@ impl Session {
             return;
         }
         let was_watching = {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             if canonical_workspace(&s.cwd) != workspace || !s.watching_desktop {
                 return;
             }
@@ -499,7 +499,7 @@ impl Session {
         self.stop_dir_watch();
         let stop = Arc::new(AtomicBool::new(false));
         let cwd = {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             s.dir_watch = Some(stop.clone());
             s.cwd.clone()
         };
@@ -525,7 +525,7 @@ impl Session {
     }
 
     fn stop_dir_watch(&self) {
-        if let Some(stop) = self.state.lock().unwrap().dir_watch.take() {
+        if let Some(stop) = self.state.locked().dir_watch.take() {
             stop.store(true, Ordering::SeqCst);
         }
     }
@@ -541,7 +541,7 @@ impl Session {
         // and mobile stay 100% in sync across every engine (Claude, Codex,
         // Antigravity, Grok, API, ACP).
         let (cwd, session_id) = {
-            let s = self.state.lock().unwrap();
+            let s = self.state.locked();
             (s.cwd.clone(), s.claude_session_id.clone())
         };
         if self.hub.has_desktop_handler() && self.hub.desktop_snapshot_for(&cwd).is_some() {
@@ -556,7 +556,7 @@ impl Session {
             }
             self.stop_tail();
             {
-                let mut s = self.state.lock().unwrap();
+                let mut s = self.state.locked();
                 if let Some(mut c) = s.claude.take() {
                     let _ = c.child.kill();
                     let _ = c.child.wait();
@@ -602,11 +602,11 @@ impl Session {
         }
         // From here this phone's own Claude writes the chat; it streams already.
         self.stop_tail();
-        if self.state.lock().unwrap().claude.is_none() {
+        if self.state.locked().claude.is_none() {
             self.start_claude();
         }
         self.write_claude(&json!({ "type": "user", "message": { "role": "user", "content": content } }));
-        self.state.lock().unwrap().turn_running = true;
+        self.state.locked().turn_running = true;
         self.send(json!({ "type": "busy", "busy": true }));
     }
 
@@ -624,14 +624,14 @@ impl Session {
     }
 
     fn write_claude(&self, message: &Value) {
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.state.locked();
         if let Some(stdin) = s.claude.as_mut().and_then(|c| c.stdin.as_mut()) {
             let _ = stdin.write_all(format!("{message}\n").as_bytes()).and_then(|_| stdin.flush());
         }
     }
 
     fn send_settings(&self) {
-        let s = self.state.lock().unwrap();
+        let s = self.state.locked();
         let model = s.model.clone().unwrap_or_else(|| "default".into());
         let mode = s.permission_mode.clone();
         drop(s);
@@ -642,12 +642,12 @@ impl Session {
     fn set_model(&self, name: &str) {
         let next = (!name.is_empty() && name != "default").then(|| name.to_owned());
         let changed = {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             let changed = s.model != next;
             s.model = next;
             changed
         };
-        if changed && self.state.lock().unwrap().claude.is_some() {
+        if changed && self.state.locked().claude.is_some() {
             self.stop_claude(false);
         }
         self.send_settings();
@@ -657,7 +657,7 @@ impl Session {
         if !permission_modes().iter().any(|m| m == mode) {
             return self.error(format!("Unknown mode {mode}"));
         }
-        self.state.lock().unwrap().permission_mode = mode.to_owned();
+        self.state.locked().permission_mode = mode.to_owned();
         self.write_claude(&json!({
             "type": "control_request", "request_id": crate::pairing::new_token(),
             "request": { "subtype": "set_permission_mode", "mode": mode },
@@ -669,7 +669,7 @@ impl Session {
     fn answer_permission(&self, msg: &Value) {
         let Some(id) = msg["requestId"].as_str() else { return };
         let (watching_desktop, has_local_claude, cwd, session_id) = {
-            let s = self.state.lock().unwrap();
+            let s = self.state.locked();
             (s.watching_desktop, s.claude.is_some(), s.cwd.clone(), s.claude_session_id.clone())
         };
         if watching_desktop && !has_local_claude {
@@ -692,7 +692,7 @@ impl Session {
     fn start_claude(self: &Arc<Self>) {
         let Some(binary) = claude_binary() else { return };
         let (cwd, mode, model, resume) = {
-            let s = self.state.lock().unwrap();
+            let s = self.state.locked();
             (s.cwd.clone(), s.permission_mode.clone(), s.model.clone(), s.claude_session_id.clone())
         };
         let _ = std::fs::create_dir_all(uploads());
@@ -720,10 +720,10 @@ impl Session {
             Ok(c) => c,
             Err(e) => return self.error(format!("Couldn't start Claude: {e}")),
         };
-        let stdout = child.stdout.take().unwrap();
+        let Some(stdout) = child.stdout.take() else { return self.error("Claude started without its output pipe") };
         let stdin = child.stdin.take();
         let pid = child.id();
-        self.state.lock().unwrap().claude = Some(Claude { child, stdin });
+        self.state.locked().claude = Some(Claude { child, stdin });
         let session = self.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
@@ -731,13 +731,13 @@ impl Session {
             }
             // Ended: reap it, if it's still the current one.
             let status = {
-                let mut s = session.state.lock().unwrap();
-                if s.claude.as_ref().is_some_and(|c| c.child.id() == pid) {
-                    let mut c = s.claude.take().unwrap();
-                    s.turn_running = false;
-                    c.child.wait().ok()
-                } else {
-                    None
+                let mut s = session.state.locked();
+                match s.claude.take_if(|c| c.child.id() == pid) {
+                    Some(mut c) => {
+                        s.turn_running = false;
+                        c.child.wait().ok()
+                    }
+                    None => None,
                 }
             };
             session.send(json!({ "type": "busy", "busy": false }));
@@ -751,7 +751,7 @@ impl Session {
         let Ok(event) = serde_json::from_slice::<Value>(line) else { return };
         let kind = event["type"].as_str().unwrap_or("");
         {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             if kind == "result" {
                 s.turn_running = false;
             }
@@ -762,7 +762,7 @@ impl Session {
         let should_push = self.closed.load(Ordering::SeqCst) || !self.client_active.load(Ordering::SeqCst);
         if should_push && (kind == "result" || kind == "control_request") {
             let (folder, sid) = {
-                let s = self.state.lock().unwrap();
+                let s = self.state.locked();
                 let f = s.cwd.file_name().and_then(|n| n.to_str()).unwrap_or("Korupsi").to_owned();
                 (f, s.claude_session_id.clone())
             };
@@ -797,7 +797,7 @@ impl Session {
                 })),
                 // The turn the phone started is done: let Claude go.
                 "result" => {
-                    if let Some(c) = self.state.lock().unwrap().claude.as_mut() {
+                    if let Some(c) = self.state.locked().claude.as_mut() {
                         c.stdin = None;
                     }
                 }
@@ -817,7 +817,7 @@ impl Session {
 
     fn interrupt(&self) {
         let (pid, watching_desktop, cwd, session_id) = {
-            let s = self.state.lock().unwrap();
+            let s = self.state.locked();
             (
                 s.claude.as_ref().map(|c| c.child.id()),
                 s.watching_desktop,
@@ -834,6 +834,7 @@ impl Session {
         }
         let Some(pid) = pid else { return };
         #[cfg(unix)]
+        // SAFETY: `kill` takes no pointers; a stale pid just fails.
         unsafe {
             libc::kill(pid as i32, libc::SIGINT);
         }
@@ -849,7 +850,7 @@ impl Session {
     /// The phone left: a turn it started keeps going (and is saved in the
     /// transcript); otherwise Claude stops now.
     fn finish_in_background(&self) {
-        let mut s = self.state.lock().unwrap();
+        let mut s = self.state.locked();
         if !s.turn_running {
             if let Some(mut c) = s.claude.take() {
                 let _ = c.child.kill();
@@ -865,7 +866,7 @@ impl Session {
     fn stop_claude_inner(&self, forget: bool, notify_idle: bool) {
         self.stop_tail();
         {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             if let Some(mut c) = s.claude.take() {
                 let _ = c.child.kill();
                 let _ = c.child.wait();
@@ -887,12 +888,12 @@ impl Session {
     /// from disk (across all engine folders) with accurate initial busy state
     /// and tails new lines.
     fn open_session(self: &Arc<Self>, id: &str) {
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         if let Some(live) = self.hub.desktop_live_chat(&cwd, id) {
             self.stop_claude_inner(true, false);
             let promoted_from = if live.id != id { Some(id) } else { live.promoted_from.as_deref() };
             {
-                let mut s = self.state.lock().unwrap();
+                let mut s = self.state.locked();
                 s.claude_session_id = Some(live.id.clone());
                 s.watching_desktop = true;
                 s.awaiting_desktop_new_chat = false;
@@ -908,7 +909,7 @@ impl Session {
         };
         self.stop_claude_inner(true, false);
         {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             s.claude_session_id = Some(id.to_owned());
             s.watching_desktop = false;
             s.awaiting_desktop_new_chat = false;
@@ -926,7 +927,7 @@ impl Session {
     /// PR review from the phone: `gh` runs off the socket's
     /// thread, and its answer comes back as `prs`, `prDetail` or `prReviewed`.
     fn pull_requests(self: &Arc<Self>, kind: &str, msg: &Value) {
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         let number = msg["number"].as_u64().unwrap_or(0);
         let (kind, action, body) = (kind.to_owned(), msg["action"].as_str().unwrap_or("").to_owned(), msg["body"].as_str().unwrap_or("").to_owned());
         let session = self.clone();
@@ -952,7 +953,7 @@ impl Session {
     /// *Show more* on an old chat: the page before the `have`
     /// messages the phone already shows.
     fn more_history(&self, id: &str, have: usize) {
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         let Some(data) = history::find_session_file(&home(), &cwd, id).and_then(|p| std::fs::read(p).ok()) else {
             return self.error("That chat isn't on this computer any more.");
         };
@@ -964,7 +965,7 @@ impl Session {
     /// Pins or unpins a chat from the phone's title menu; the
     /// pins live in the desktop's sidebar, so its window must be open.
     fn pin_session(&self, id: &str, pinned: bool) {
-        let cwd = self.state.lock().unwrap().cwd.clone();
+        let cwd = self.state.locked().cwd.clone();
         if id.is_empty() || self.hub.desktop_snapshot_for(&cwd).is_none() {
             return self.error("Open this folder in Korupsi on your computer to pin chats.");
         }
@@ -977,7 +978,7 @@ impl Session {
 
     fn start_tail(self: &Arc<Self>, path: PathBuf, id: String, offset: u64) {
         let stop = Arc::new(AtomicBool::new(false));
-        self.state.lock().unwrap().tail = Some(stop.clone());
+        self.state.locked().tail = Some(stop.clone());
         let session = self.clone();
         std::thread::spawn(move || {
             let mut offset = offset;
@@ -1021,7 +1022,7 @@ impl Session {
     }
 
     fn stop_tail(&self) {
-        if let Some(stop) = self.state.lock().unwrap().tail.take() {
+        if let Some(stop) = self.state.locked().tail.take() {
             stop.store(true, Ordering::SeqCst);
         }
     }
@@ -1033,7 +1034,7 @@ impl Session {
             Some(rest) => home().join(rest.trim_start_matches(['/', '\\'])),
             None => PathBuf::from(path),
         };
-        let full = if expanded.is_absolute() { expanded } else { self.state.lock().unwrap().cwd.join(expanded) };
+        let full = if expanded.is_absolute() { expanded } else { self.state.locked().cwd.join(expanded) };
         normalize(&full)
     }
 
@@ -1043,7 +1044,7 @@ impl Session {
             return self.error(format!("{} is not a folder", next.display()));
         }
         {
-            let mut s = self.state.lock().unwrap();
+            let mut s = self.state.locked();
             s.cwd = next.clone();
             s.watching_desktop = false;
             s.awaiting_desktop_new_chat = false;
@@ -1212,7 +1213,7 @@ pub(crate) fn shell(command: &str) -> Command {
 }
 
 pub(crate) fn append_output(runs: &Mutex<HashMap<String, Run>>, id: &str, data: &str) {
-    if let Some(run) = runs.lock().unwrap().get_mut(id) {
+    if let Some(run) = runs.locked().get_mut(id) {
         run.output.push_str(data);
         if run.output.len() > MAX_RUN_OUTPUT {
             let cut = run.output.len() - MAX_RUN_OUTPUT;

@@ -119,7 +119,7 @@ impl RuntimeLedger {
     /// Creates a new root or child [`Assignment`], enforcing cycle/depth (**I9**),
     /// root budgets (**I6**), and `same_request` deduplication (**I8**).
     /// Returns `Ok((assignment_id, Some(cached_reply)))` if deduplicated!
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "each argument is a separate part of the assignment")]
     pub fn spawn_assignment(
         &mut self,
         parent_id: Option<&str>,

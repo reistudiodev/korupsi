@@ -1,4 +1,5 @@
 //! A phone's whole visit: pair with the code, then use the token.
+#![expect(clippy::unwrap_used, reason = "integration test: a failed step fails the test")]
 
 use std::io::{Read, Write};
 use std::net::TcpStream;

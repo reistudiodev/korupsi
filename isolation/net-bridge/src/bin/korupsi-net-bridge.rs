@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use korupsi_net_bridge::{read_frame, write_frame, CLOSE, DATA, MAX_PAYLOAD, OPEN, PROXY_PORT};
@@ -34,17 +34,16 @@ fn main() {
     // (stdin closed) ends the bridge.
     let mut input = BufReader::new(io::stdin());
     while let Ok(Some((kind, id, payload))) = read_frame(&mut input) {
-        let stream = conns.lock().unwrap().get(&id).and_then(|s| s.try_clone().ok());
+        let stream = conns.lock().unwrap_or_else(PoisonError::into_inner).get(&id).and_then(|s| s.try_clone().ok());
         let Some(mut stream) = stream else { continue };
         match kind {
-            DATA => {
-                if stream.write_all(&payload).is_err() {
+            DATA
+                if stream.write_all(&payload).is_err() => {
                     let _ = stream.shutdown(Shutdown::Both);
                 }
-            }
             CLOSE => {
                 let _ = stream.shutdown(Shutdown::Both);
-                conns.lock().unwrap().remove(&id);
+                conns.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
             }
             _ => {}
         }
@@ -59,7 +58,7 @@ fn accept(listener: TcpListener, out: Out, conns: Conns) {
         next = next.wrapping_add(1);
         let id = next;
         let Ok(reader) = stream.try_clone() else { continue };
-        conns.lock().unwrap().insert(id, stream);
+        conns.lock().unwrap_or_else(PoisonError::into_inner).insert(id, stream);
         if send(&out, OPEN, id, &[]).is_err() {
             return;
         }
@@ -82,9 +81,9 @@ fn relay(mut reader: TcpStream, id: u32, out: Out, conns: Conns) {
         }
     }
     let _ = send(&out, CLOSE, id, &[]);
-    conns.lock().unwrap().remove(&id);
+    conns.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
 }
 
 fn send(out: &Out, kind: u8, id: u32, payload: &[u8]) -> io::Result<()> {
-    write_frame(&mut *out.lock().unwrap(), kind, id, payload)
+    write_frame(&mut *out.lock().unwrap_or_else(PoisonError::into_inner), kind, id, payload)
 }

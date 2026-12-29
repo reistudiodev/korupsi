@@ -601,7 +601,8 @@ fn layout_env(root: &Path, dir: &Path, branch: &str, base: &str) -> Vec<(String,
     let dir_s = dir.to_string_lossy().into_owned();
     let parent = dir.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut env = Vec::new();
-    for prefix in ["KORUPSI"] {
+    {
+        let prefix = "KORUPSI";
         env.push((format!("{prefix}_PROJECT_ROOT"), root_s.clone()));
         env.push((format!("{prefix}_WORKTREE_ROOT"), parent.clone()));
         env.push((format!("{prefix}_WORKTREE_PROJECT_PATH"), dir_s.clone()));
@@ -746,6 +747,9 @@ pub fn compare_pr_url(remote_url: &str, base: &str, head: &str) -> Option<String
     }
 }
 
+/// Drafts a PR's (title, body) from (branch, base, commits, diff stat).
+pub type DraftFn<'a> = dyn Fn(&str, &str, &str, &str) -> Option<(String, String)> + 'a;
+
 /// Pushes the worktree branch and opens a Pull Request via `gh` (or `glab`),
 /// falling back to the remote's web compare URL.
 /// Without a `title` and `body`, they are what `write(branch, base,
@@ -756,7 +760,7 @@ pub fn create_pr(
     base: Option<&str>,
     title: Option<&str>,
     body: Option<&str>,
-    write: &dyn Fn(&str, &str, &str, &str) -> Option<(String, String)>,
+    write: &DraftFn<'_>,
 ) -> Result<String, String> {
     let _ = commit_leftovers(worktree)?;
     let head = branch(worktree).ok_or("Worktree is on a detached HEAD.")?;

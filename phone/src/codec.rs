@@ -119,7 +119,9 @@ pub fn take_frame(buffer: &mut Vec<u8>, limit: usize) -> Result<Option<Frame>, T
         if buffer.len() < 10 {
             return Ok(None);
         }
-        length = u64::from_be_bytes(buffer[2..10].try_into().unwrap());
+        let mut be = [0u8; 8];
+        be.copy_from_slice(&buffer[2..10]);
+        length = u64::from_be_bytes(be);
         offset = 10;
     }
     if length > limit as u64 {

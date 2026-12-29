@@ -119,7 +119,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Sessions {
     /// Runs one browser tool for `bot_id`, whose browser setting is `profile`;
     /// `cwd` is where screenshots are saved and `tab_key` names the conversation.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "one browser tool call: bot, tab, profile, store, cwd, tool and args")]
     pub fn call(&self, bot_id: &str, tab_key: &str, profile: &str, store_root: &Path, cwd: &str, tool: &str, args: &Value) -> Result<String, String> {
         if self.is_control_held(bot_id) && tool != "browser_close" {
             return Err("The person currently has Take Control of the browser. Wait until they click Return to Bot before driving the page again.".into());
@@ -474,7 +474,7 @@ impl Sessions {
         Ok(Tab { cdp, target_id, session_id, profile: profile.to_string() })
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "one browser tool call: bot, tab, profile, store, cwd, tool and args")]
     fn call_now(&self, bot_id: &str, tab_key: &str, profile: &str, store_root: &Path, cwd: &str, tool: &str, args: &Value) -> Result<String, String> {
         let slot = lock(&self.tabs).entry(tab_key.to_string()).or_default().clone();
         let mut tab = lock(&slot);

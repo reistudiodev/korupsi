@@ -101,8 +101,7 @@ fn indent_ranges(rope: &Rope, min_span: usize) -> Vec<FoldRange> {
         if blank {
             continue;
         }
-        while stack.last().is_some_and(|&(indent, _, _)| width <= indent) {
-            let entry = stack.pop().unwrap();
+        while let Some(entry) = stack.pop_if(|&mut (indent, _, _)| width <= indent) {
             close(entry, &mut ranges);
         }
         for entry in stack.iter_mut() {

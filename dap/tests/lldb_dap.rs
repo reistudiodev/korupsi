@@ -52,7 +52,7 @@ fn initializes_lldb_dap() {
         .begin("stepIn", json!({ "threadId": 999_999 }))
         .wait_timeout(Duration::from_secs(10))
         .expect_err("stepping an unknown thread should fail");
-    assert!(!err.contains("didn't answer") && !err.contains("has exited"), "unexpected error: {err}");
+    assert!(matches!(err, korupsi_dap::DapError::Adapter(_)), "unexpected error: {err}");
     // Bounded wait: lldb-dap answers disconnect and may then block joining its
     // event thread if no launch/attach happened.
     let _ = client.begin("disconnect", json!({ "terminateDebuggee": true })).wait_timeout(Duration::from_secs(5));

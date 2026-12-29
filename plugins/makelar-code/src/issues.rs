@@ -318,9 +318,9 @@ pub fn set_key(vault_root: &Path, provider: Provider, key: &str) -> Result<(), S
     };
     let vault = korupsi_vault::Vault::open(vault_root, VAULT_SCOPE);
     if key.trim().is_empty() {
-        vault.delete(name).map(|_| ())
+        vault.delete(name).map(|_| ()).map_err(String::from)
     } else {
-        vault.set(name, key.trim()).map(|_| ())
+        vault.set(name, key.trim()).map(|_| ()).map_err(String::from)
     }
 }
 

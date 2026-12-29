@@ -9,3 +9,6 @@ publish = false
 
 [dependencies]
 editor_core = { path = "../rust-core" }
+
+[lints]
+workspace = true

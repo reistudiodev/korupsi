@@ -29,6 +29,7 @@ impl Drop for Hold {
             let _ = child.wait();
         }
         #[cfg(windows)]
+        // SAFETY: `SetThreadExecutionState` takes only flags.
         unsafe {
             use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS};
             SetThreadExecutionState(ES_CONTINUOUS);
@@ -80,6 +81,7 @@ fn acquire() -> Hold {
 
 #[cfg(windows)]
 fn acquire() -> Hold {
+    // SAFETY: `SetThreadExecutionState` takes only flags.
     unsafe {
         use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
         SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);

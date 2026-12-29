@@ -34,7 +34,7 @@ pub enum Action {
     /// Rename Symbol's new name (the palette asked for it).
     Rename(String),
     /// A Quick Fix offered (its index in `navigate`'s list).
-    CodeAction(usize),
+    QuickFix(usize),
     /// Start a launch.json configuration (name, without debugging).
     Debug(String, bool),
     /// A Source Control command (`git_menu::COMMANDS` id).

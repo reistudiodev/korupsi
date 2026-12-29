@@ -269,6 +269,7 @@ impl DiffSource {
         id.strip_prefix("commit:").filter(|c| c.chars().all(|ch| ch.is_ascii_hexdigit()) && !c.is_empty()).map(|c| Self::Commit(c.to_string()))
     }
 
+    #[cfg(test)]
     pub fn id(&self) -> String {
         match self {
             Self::Uncommitted => "uncommitted".into(),
@@ -1258,7 +1259,7 @@ pub fn order_github_stacks(prs: Vec<StackBranch>) -> Vec<Vec<StackBranch>> {
     let mut stacks = Vec::new();
     for root in roots {
         let mut chain = vec![root.clone()];
-        while let Some(next) = prs.iter().find(|p| p.base == chain.last().unwrap().head && !chain.iter().any(|c| c.number == p.number)) {
+        while let Some(next) = prs.iter().find(|p| chain.last().is_some_and(|c| p.base == c.head) && !chain.iter().any(|c| c.number == p.number)) {
             chain.push(next.clone());
         }
         if chain.len() >= 2 {

@@ -182,8 +182,9 @@ impl Painter {
             let Some(face) = id.and_then(|id| map_face(&mut self.db, id)) else {
                 continue;
             };
+            let hit = has(&face);
             self.faces.push(face);
-            if has(self.faces.last().unwrap()) {
+            if hit {
                 found = Some(self.faces.len() - 1);
             }
         }
@@ -464,8 +465,8 @@ fn shrink(g: &Glyph, factor: f32) -> Glyph {
             for sy in sy0..sy1.min(g.height) {
                 for sx in sx0..sx1.min(g.width) {
                     let i = (sy * g.width + sx) * 4;
-                    for k in 0..4 {
-                        sum[k] += g.data[i + k] as u32;
+                    for (s, &b) in sum.iter_mut().zip(&g.data[i..i + 4]) {
+                        *s += b as u32;
                     }
                     n += 1;
                 }

@@ -8,9 +8,13 @@ description = "The editor's side of plugin-host: start it, spawn plugins, route 
 publish = false
 
 [dependencies]
+korupsi-sync.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 editor_core = { path = "../rust-core" }
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 trash = "5"
+
+[lints]
+workspace = true

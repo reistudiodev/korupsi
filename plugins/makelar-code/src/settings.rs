@@ -172,20 +172,20 @@ impl Default for UiSettings {
 /// `makelarCode.claude.<key>`, flat or nested.
 fn makelar_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
-        .get(&format!("makelarCode.claude.{key}"))
+        .get(format!("makelarCode.claude.{key}"))
         .or_else(|| value.get("makelarCode.claude").and_then(|n| n.get(key)))
         .or_else(|| value.get("makelarCode").and_then(|n| n.get("claude")).and_then(|n| n.get(key)))
 }
 
 /// `claudeCode.<key>`, flat or nested: what the Claude Code plugin reads.
 fn legacy_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
-    value.get(&format!("claudeCode.{key}")).or_else(|| value.get("claudeCode").and_then(|n| n.get(key)))
+    value.get(format!("claudeCode.{key}")).or_else(|| value.get("claudeCode").and_then(|n| n.get(key)))
 }
 
 /// A top-level `makelarCode.<key>` setting, flat or nested.
 pub fn makelar_root_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
-        .get(&format!("makelarCode.{key}"))
+        .get(format!("makelarCode.{key}"))
         .or_else(|| value.get("makelarCode").and_then(|n| n.get(key)))
 }
 
@@ -193,7 +193,7 @@ pub fn makelar_root_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 /// or `makelarCode` ▸ `worktree`.
 fn worktree_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
-        .get(&format!("makelarCode.worktree.{key}"))
+        .get(format!("makelarCode.worktree.{key}"))
         .or_else(|| value.get("makelarCode.worktree").and_then(|n| n.get(key)))
         .or_else(|| value.get("makelarCode").and_then(|n| n.get("worktree")).and_then(|n| n.get(key)))
 }
@@ -223,7 +223,7 @@ fn worktree_apply(value: &Value, config: &mut crate::worktree::Config) {
 /// or `makelarCode` ▸ `textGen`.
 fn textgen_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value
-        .get(&format!("makelarCode.textGen.{key}"))
+        .get(format!("makelarCode.textGen.{key}"))
         .or_else(|| value.get("makelarCode.textGen").and_then(|n| n.get(key)))
         .or_else(|| value.get("makelarCode").and_then(|n| n.get("textGen")).and_then(|n| n.get(key)))
 }

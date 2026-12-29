@@ -3,6 +3,7 @@
 //! ready when its output matches `ready_pattern`, or right away without
 //! one. Output streams to a callback; `cancel` stops everything started.
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -56,7 +57,7 @@ impl PreLaunch {
     /// Runs the steps in order; blocks until the last is done (or ready).
     pub fn run(&self, steps: &[TaskStep]) -> Result<(), Failure> {
         for step in steps {
-            if self.running.lock().unwrap().1 {
+            if self.running.locked().1 {
                 return Err(Failure::Cancelled);
             }
             self.run_step(step)?;
@@ -66,7 +67,7 @@ impl PreLaunch {
 
     /// Stops every step still running (background servers too).
     pub fn cancel(&self) {
-        let mut r = self.running.lock().unwrap();
+        let mut r = self.running.locked();
         r.1 = true;
         for pid in r.0.drain(..) {
             crate::env::kill_tree(pid);
@@ -90,7 +91,7 @@ impl PreLaunch {
             .spawn()
             .map_err(|e| Failure::Io(e.to_string()))?;
         {
-            let mut r = self.running.lock().unwrap();
+            let mut r = self.running.locked();
             r.0.push(child.id());
             if r.1 {
                 crate::env::kill_tree(child.id());
@@ -137,7 +138,7 @@ impl PreLaunch {
             }
         }
         let status = wait(&mut child);
-        if self.running.lock().unwrap().1 {
+        if self.running.locked().1 {
             return Err(Failure::Cancelled);
         }
         match status {
@@ -200,9 +201,9 @@ mod tests {
     fn runs_steps_and_waits_for_ready() {
         let log = Arc::new(Mutex::new(String::new()));
         let sink = log.clone();
-        let pre = PreLaunch::new(crate::env::load(), move |t| sink.lock().unwrap().push_str(t));
+        let pre = PreLaunch::new(crate::env::load(), move |t| sink.locked().push_str(t));
         pre.run(&[step("echo built", false, None)]).unwrap();
-        assert!(log.lock().unwrap().contains("built"));
+        assert!(log.locked().contains("built"));
 
         assert!(matches!(pre.run(&[step("exit 3", false, None)]), Err(Failure::Failed { status: 3, .. })));
         assert!(matches!(pre.run(&[step("echo x", false, Some("("))]), Err(Failure::InvalidPattern(_))));

@@ -9,12 +9,18 @@
 //!   CGNAT, multicast, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) to defeat
 //!   DNS rebinding attacks.
 
+#[cfg(unix)]
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
+#[cfg(unix)]
+use std::net::TcpStream;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+#[cfg(unix)]
+use std::thread;
+use std::thread::JoinHandle;
+#[cfg(unix)]
 use std::time::Duration;
 
 use crate::error::{IsolationError, Result};

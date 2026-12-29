@@ -1,5 +1,6 @@
 //! Development aid: starts a plugin through plugin-host and writes its
 //! first rendered view tree to stdout. `cargo run --example dump_plugin_ui -- <plugin folder> <workspace>`
+#![expect(clippy::unwrap_used, reason = "a development tool; a failure is its output")]
 use std::sync::mpsc;
 use std::time::Duration;
 

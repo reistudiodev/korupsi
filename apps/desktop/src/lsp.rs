@@ -8,6 +8,7 @@
 //! Servers and their commands: `korupsi_lsp::Config`'s defaults, changed by
 //! `lsp.json` in the settings folder (`{"enabled": false}` turns them off).
 
+use korupsi_sync::LockExt;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -51,7 +52,7 @@ fn enabled_here() -> bool {
 static QUEUE: Mutex<(Vec<Event>, bool)> = Mutex::new((Vec::new(), false));
 
 fn queue(event: Event) {
-    let mut q = QUEUE.lock().unwrap();
+    let mut q = QUEUE.locked();
     q.0.push(event);
     if !q.1 {
         q.1 = true;
@@ -84,7 +85,7 @@ crate::window::window_local! {
 /// Applies the queued events, then redraws every window.
 fn drain() {
     let events = {
-        let mut q = QUEUE.lock().unwrap();
+        let mut q = QUEUE.locked();
         q.1 = false;
         std::mem::take(&mut q.0)
     };
@@ -145,7 +146,7 @@ pub fn sync<'a>(editors: impl Iterator<Item = &'a Editor>, workspace: &Path) {
                 continue;
             }
             let (version, rope) = {
-                let m = manager::global().lock().unwrap();
+                let m = manager::global().locked();
                 (m.version(id), m.rope_snapshot(id))
             };
             let Some(rope) = rope else { continue };
@@ -171,7 +172,7 @@ pub fn sync<'a>(editors: impl Iterator<Item = &'a Editor>, workspace: &Path) {
             }
         }
         // Buffers closed (in any window): closed on the servers too.
-        let m = manager::global().lock().unwrap();
+        let m = manager::global().locked();
         sent.retain(|id, s| {
             let alive = m.rope_snapshot(*id).is_some();
             if !alive {
@@ -195,7 +196,7 @@ pub fn saved(path: &Path) {
 }
 
 /// A request about the open file `path`, if a server serves it.
-pub fn request(path: &Path, method: &str, params: serde_json::Value) -> Option<std::sync::mpsc::Receiver<Result<serde_json::Value, String>>> {
+pub fn request(path: &Path, method: &str, params: serde_json::Value) -> Option<std::sync::mpsc::Receiver<Result<serde_json::Value, korupsi_lsp::LspError>>> {
     if !korupsi_plugin_sdk::trust::for_workspace(path).allows_host_workspace_exec() {
         return None;
     }

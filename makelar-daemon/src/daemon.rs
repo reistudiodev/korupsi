@@ -19,6 +19,11 @@ use crate::protocol::{
     DAEMON_VERSION,
 };
 
+/// Sends one session event (`kind`, payload) to the client.
+pub type EmitFn = Arc<dyn Fn(&str, Value) + Send + Sync>;
+/// Asks the client to approve a tool call: (approved, optional message).
+pub type ApproveFn = Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>;
+
 /// Pluggable turn executor so tests can run deterministic headless turns
 /// without external network calls while production uses `LiveApiExecutor`.
 pub trait TurnExecutor: Send + Sync + 'static {
@@ -27,8 +32,8 @@ pub trait TurnExecutor: Send + Sync + 'static {
         session_id: &str,
         params: &CreateSessionParams,
         prompt: &str,
-        emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-        request_approval: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+        emit: EmitFn,
+        request_approval: ApproveFn,
     ) -> Result<String, String>;
 
     /// Stops the session's running turn (`session/stop`).
@@ -42,6 +47,9 @@ pub trait TurnExecutor: Send + Sync + 'static {
 /// The production executor (Claude Code, Codex, API providers).
 pub use crate::live::LiveExecutor;
 
+/// Where an approval's answer (approved, message) goes.
+type ApprovalAnswer = mpsc::Sender<(bool, Option<String>)>;
+
 struct SessionRecord {
     id: String,
     title: String,
@@ -52,7 +60,7 @@ struct SessionRecord {
     events: Vec<DaemonEvent>,
     next_seq: u64,
     last_preview: String,
-    pending: HashMap<String, (PendingApproval, mpsc::Sender<(bool, Option<String>)>)>,
+    pending: HashMap<String, (PendingApproval, ApprovalAnswer)>,
 }
 
 impl SessionRecord {
@@ -207,7 +215,7 @@ impl DaemonHub {
             .lock()
             .map(|s| s.values().map(SessionRecord::summary).collect())
             .unwrap_or_default();
-        out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        out.sort_by_key(|t| std::cmp::Reverse(t.updated_at));
         out
     }
 
@@ -266,7 +274,7 @@ impl DaemonHub {
         thread::spawn(move || {
             let hub_emit = hub.clone();
             let sid_emit = sid.clone();
-            let emit: Arc<dyn Fn(&str, Value) + Send + Sync> = Arc::new(move |kind, payload| {
+            let emit: EmitFn = Arc::new(move |kind, payload| {
                 if let Ok(mut map) = hub_emit.sessions.lock() {
                     if let Some(rec) = map.get_mut(&sid_emit) {
                         rec.push_event(kind, payload);
@@ -276,7 +284,7 @@ impl DaemonHub {
 
             let hub_app = hub.clone();
             let sid_app = sid.clone();
-            let request_approval: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync> =
+            let request_approval: ApproveFn =
                 Arc::new(move |tool, input| {
                     let aid = format!("ap-{}", hub_app.next_approval.fetch_add(1, Ordering::SeqCst));
                     let (tx, rx) = mpsc::channel();
@@ -598,8 +606,8 @@ mod tests {
             _session_id: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            request_approval: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            emit: EmitFn,
+            request_approval: ApproveFn,
         ) -> Result<String, String> {
             if prompt.contains("APPROVE_ME") {
                 let (allow, _) = request_approval("run_command", json!({ "command": "echo hi" }));

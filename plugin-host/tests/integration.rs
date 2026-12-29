@@ -1,6 +1,7 @@
 //! Drives the real plugin-host binary with the example plugins, on all
 //! three OSes: the grant tests run under Seatbelt (macOS), Landlock (Linux)
 //! or an AppContainer (Windows).
+#![expect(clippy::unwrap_used, reason = "integration test: a failed step fails the test")]
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -132,6 +133,7 @@ fn is_ui_update(m: &Value, kind: &str) -> bool {
 
 #[cfg(unix)]
 fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only checks the pid.
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
@@ -139,6 +141,7 @@ fn alive(pid: i32) -> bool {
 fn alive(pid: i32) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the process handle is NULL-checked and closed once; `code` is a live out-parameter.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid as u32);
         if handle.is_null() {

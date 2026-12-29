@@ -125,15 +125,17 @@ fn is_rule(line: &str) -> bool {
 fn cells(line: &str) -> Vec<String> {
     let inner = line.trim().trim_start_matches('|');
     let inner = inner.strip_suffix('|').filter(|s| !s.ends_with('\\')).unwrap_or(inner);
-    let mut out = vec![String::new()];
+    let mut out = Vec::new();
+    let mut cell = String::new();
     let mut chars = inner.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\\' if chars.peek() == Some(&'|') => out.last_mut().unwrap().push(chars.next().unwrap()),
-            '|' => out.push(String::new()),
-            _ => out.last_mut().unwrap().push(c),
+            '\\' if chars.next_if_eq(&'|').is_some() => cell.push('|'),
+            '|' => out.push(std::mem::take(&mut cell)),
+            _ => cell.push(c),
         }
     }
+    out.push(cell);
     out.into_iter().map(|c| c.trim().to_string()).collect()
 }
 

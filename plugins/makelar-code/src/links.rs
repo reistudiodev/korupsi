@@ -70,10 +70,10 @@ fn link_line(line: &str, roots: &Roots) -> String {
     while let Some(at) = rest.find(['`', '[']) {
         out.push_str(&link_words(&rest[..at], roots));
         let tail = &rest[at..];
-        let len = if tail.starts_with('`') {
-            match tail[1..].find('`') {
+        let len = if let Some(after) = tail.strip_prefix('`') {
+            match after.find('`') {
                 Some(len) => {
-                    let content = &tail[1..1 + len];
+                    let content = &after[..len];
                     match file_link(content, roots) {
                         Some(url) => out.push_str(&format!("[`{content}`]({url})")),
                         None => out.push_str(&tail[..len + 2]),

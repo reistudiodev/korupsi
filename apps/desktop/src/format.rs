@@ -204,7 +204,7 @@ impl EditorPrefs {
     pub fn apply_json(&mut self, v: &serde_json::Value) {
         let get = |k: &str| {
             v.get(k)
-                .or_else(|| v.get(&format!("editor.{k}")))
+                .or_else(|| v.get(format!("editor.{k}")))
                 .or_else(|| v.get("editor").and_then(|e| e.get(k)))
         };
         if let Some(n) = get("fontSize").and_then(|x| x.as_f64()) {

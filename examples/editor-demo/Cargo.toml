@@ -10,3 +10,6 @@ publish = false
 [dependencies]
 korupsi_plugin_sdk = { path = "../../plugin-sdk" }
 serde_json.workspace = true
+
+[lints]
+workspace = true

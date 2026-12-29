@@ -62,6 +62,7 @@ pub fn parse_windows(json: &str) -> Vec<Win> {
 
 /// Parses `wmctrl -lpG` lines into `Win` entries (Linux).
 /// Format: `<hex_id> <desktop> <pid> <x> <y> <w> <h> <host> <title...>`
+#[cfg(any(target_os = "linux", test))]
 pub fn parse_wmctrl(text: &str) -> Vec<Win> {
     text.lines()
         .filter_map(|line| {

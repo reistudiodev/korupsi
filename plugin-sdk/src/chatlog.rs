@@ -264,7 +264,14 @@ pub struct ChatLog {
     /// record, and identical rows share one.
     records: HashMap<u64, (u64, u32)>,
     compact_after: u64,
+    /// A write failed (a full disk): what the file and this side hold may
+    /// differ, so the next `set_rows` writes a new file from scratch.
+    broken: bool,
 }
+
+/// Records queued for the next append, by content hash: they join
+/// `ChatLog::records` only once they're in the file.
+type Pending = HashMap<u64, (u64, u32)>;
 
 impl ChatLog {
     /// A new, empty log at `path` (replacing any file there).
@@ -281,6 +288,7 @@ impl ChatLog {
             entries: Vec::new(),
             records: HashMap::new(),
             compact_after: COMPACT_AFTER,
+            broken: false,
         })
     }
 
@@ -315,6 +323,11 @@ impl ChatLog {
         self.seq
     }
 
+    /// Bumped by every new file (a rewrite or compaction).
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -326,74 +339,105 @@ impl ChatLog {
     /// Makes the log hold exactly `rows`, in order. Rows whose record is
     /// already in the file keep it; the rest are appended.
     pub fn set_rows(&mut self, rows: &[ChatRow]) -> io::Result<()> {
-        let mut appended = Vec::new();
-        let mut entries = Vec::with_capacity(rows.len());
-        for row in rows {
-            entries.push(self.entry(row, &mut appended));
+        if self.broken {
+            return self.rewrite(rows);
         }
+        let (mut appended, mut pending) = (Vec::new(), Pending::new());
+        let entries: Vec<Entry> = rows.iter().map(|row| self.entry(row, &mut appended, &mut pending)).collect();
         if rows.len() as u64 > self.capacity as u64 || self.should_compact(&entries) {
             return self.rewrite(rows);
         }
-        self.append_records(&appended)?;
-        self.entries = entries;
-        self.publish(0..self.entries.len())
+        let written = self.append_records(&appended, pending).and_then(|()| {
+            self.entries = entries;
+            self.publish(0..self.entries.len())
+        });
+        self.checked(written)
+    }
+
+    /// Whether a write failed since the file was last written whole.
+    pub fn is_broken(&self) -> bool {
+        self.broken
+    }
+
+    /// `result`, remembering a failure (see `broken`).
+    fn checked<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
+        if result.is_err() {
+            self.broken = true;
+        }
+        result
+    }
+
+    /// The error a partial write gets while the log needs a whole one.
+    fn needs_rewrite() -> io::Error {
+        io::Error::other("the chat log needs a full write after a failed one")
     }
 
     /// Keeps the first `from` rows and makes `rows` the rest: what changes
     /// when a conversation grows is its last turn, so only that is written.
     pub fn set_tail(&mut self, from: usize, rows: &[ChatRow]) -> io::Result<()> {
+        if self.broken {
+            return Err(Self::needs_rewrite());
+        }
         let from = from.min(self.entries.len());
-        let mut appended = Vec::new();
-        let tail: Vec<Entry> = rows.iter().map(|row| self.entry(row, &mut appended)).collect();
+        let (mut appended, mut pending) = (Vec::new(), Pending::new());
+        let tail: Vec<Entry> = rows.iter().map(|row| self.entry(row, &mut appended, &mut pending)).collect();
         let same = self.entries.len() == from + tail.len()
             && self.entries[from..].iter().zip(&tail).all(|(a, b)| a.offset == b.offset && a.flags == b.flags && a.id == b.id);
         if same {
             return Ok(());
         }
-        self.append_records(&appended)?;
-        self.entries.truncate(from);
-        self.entries.extend(tail);
-        if self.entries.len() as u64 > self.capacity as u64 {
-            // Room for more rows: a new file (it copies the records).
-            return self.compact();
-        }
-        self.publish(from..self.entries.len())?;
-        if self.should_compact(&self.entries) {
-            self.compact()?;
-        }
-        Ok(())
+        let written = self.append_records(&appended, pending).and_then(|()| {
+            self.entries.truncate(from);
+            self.entries.extend(tail);
+            if self.entries.len() as u64 > self.capacity as u64 {
+                // Room for more rows: a new file (it copies the records).
+                return self.compact();
+            }
+            self.publish(from..self.entries.len())?;
+            if self.should_compact(&self.entries) {
+                self.compact()?;
+            }
+            Ok(())
+        });
+        self.checked(written)
     }
 
     /// Replaces the row with `row.id`, keeping its place and step. False
     /// when no row has that id.
     pub fn replace(&mut self, row: &ChatRow) -> io::Result<bool> {
+        if self.broken {
+            return Err(Self::needs_rewrite());
+        }
         let Some(index) = self.entries.iter().position(|e| e.id == row.id) else { return Ok(false) };
-        let mut appended = Vec::new();
-        let mut entry = self.entry(row, &mut appended);
+        let (mut appended, mut pending) = (Vec::new(), Pending::new());
+        let mut entry = self.entry(row, &mut appended, &mut pending);
         entry.flags = self.entries[index].flags;
         if entry.offset == self.entries[index].offset {
             return Ok(true);
         }
-        self.append_records(&appended)?;
-        self.entries[index] = entry;
-        self.publish(index..index + 1)?;
-        // A streamed reply replaces its row many times: drop the old copies.
-        if self.should_compact(&self.entries) {
-            self.compact()?;
-        }
-        Ok(true)
+        let written = self.append_records(&appended, pending).and_then(|()| {
+            self.entries[index] = entry;
+            self.publish(index..index + 1)?;
+            // A streamed reply replaces its row many times: drop the old copies.
+            if self.should_compact(&self.entries) {
+                self.compact()?;
+            }
+            Ok(true)
+        });
+        self.checked(written)
     }
 
-    /// The entry for `row`, its record reused or queued in `appended`.
-    fn entry(&mut self, row: &ChatRow, appended: &mut Vec<u8>) -> Entry {
+    /// The entry for `row`, its record reused or queued in `appended` (and
+    /// `pending`, until it's written).
+    fn entry(&self, row: &ChatRow, appended: &mut Vec<u8>, pending: &mut Pending) -> Entry {
         let bytes = encode(row);
         let content = hash_of(&bytes);
-        let (offset, len) = match self.records.get(&content) {
+        let (offset, len) = match self.records.get(&content).or_else(|| pending.get(&content)) {
             Some(&found) => found,
             None => {
                 let at = (self.data_end + appended.len() as u64, bytes.len() as u32);
                 appended.extend_from_slice(&bytes);
-                self.records.insert(content, at);
+                pending.insert(content, at);
                 at
             }
         };
@@ -406,16 +450,20 @@ impl ChatLog {
 
     /// Writes new records past the end the readers know: they're invisible
     /// until `publish` moves `data_end`.
-    fn append_records(&mut self, bytes: &[u8]) -> io::Result<()> {
+    fn append_records(&mut self, bytes: &[u8], pending: Pending) -> io::Result<()> {
         if !bytes.is_empty() {
             self.file.write_all_at(bytes, self.data_end)?;
             self.data_end += bytes.len() as u64;
         }
+        self.records.extend(pending);
         Ok(())
     }
 
     /// Writes the index entries `changed` and the header under the seqlock.
     fn publish(&mut self, changed: std::ops::Range<usize>) -> io::Result<()> {
+        // A publish that failed half way left `seq` odd: start from even
+        // again, or every later one would look unfinished to readers.
+        self.seq += self.seq % 2;
         self.seq += 1; // odd: being written
         self.file.write_all_at(&self.seq.to_le_bytes(), header::SEQ)?;
         if !changed.is_empty() {
@@ -477,32 +525,53 @@ impl ChatLog {
         self.seq = 0;
         self.publish(0..self.entries.len())?;
         replace_file(&temp, &self.path)?;
-        old.write_all_at(&FLAG_SUPERSEDED.to_le_bytes(), header::FLAGS)?;
+        let _ = old.write_all_at(&FLAG_SUPERSEDED.to_le_bytes(), header::FLAGS);
         Ok(())
     }
 
     /// Writes `rows` into a new file with room to grow, renamed over the
     /// old one, and tells readers of the old one to open the path again.
     fn rewrite(&mut self, rows: &[ChatRow]) -> io::Result<()> {
+        let written = self.rewrite_into_new_file(rows);
+        if written.is_ok() {
+            self.broken = false;
+        }
+        self.checked(written)
+    }
+
+    /// `rewrite`'s work. This side switches to the new file only once it's
+    /// complete, so a failure leaves it as it was (and `broken`).
+    fn rewrite_into_new_file(&mut self, rows: &[ChatRow]) -> io::Result<()> {
         let capacity = (rows.len() as u32).saturating_mul(2).max(INITIAL_CAPACITY);
         let generation = self.generation + 1;
         let temp = self.path.with_extension("tmp");
         let (file, data_start) = Self::new_file(&temp, capacity, generation)?;
         let old = std::mem::replace(&mut self.file, file);
+        let saved = (self.generation, self.capacity, self.data_start, self.data_end, std::mem::take(&mut self.records), self.seq);
         self.generation = generation;
         self.capacity = capacity;
         self.data_start = data_start;
         self.data_end = data_start;
-        self.records.clear();
-        let mut appended = Vec::new();
-        let entries: Vec<Entry> = rows.iter().map(|row| self.entry(row, &mut appended)).collect();
-        self.append_records(&appended)?;
-        self.entries = entries;
+        let (mut appended, mut pending) = (Vec::new(), Pending::new());
+        let entries: Vec<Entry> = rows.iter().map(|row| self.entry(row, &mut appended, &mut pending)).collect();
+        let old_entries = std::mem::take(&mut self.entries);
         self.seq = 0;
-        self.publish(0..self.entries.len())?;
-        replace_file(&temp, &self.path)?;
-        // Readers of the old file find this and open the path again.
-        old.write_all_at(&FLAG_SUPERSEDED.to_le_bytes(), header::FLAGS)?;
+        let written = self.append_records(&appended, pending).and_then(|()| {
+            self.entries = entries;
+            self.publish(0..self.entries.len())?;
+            replace_file(&temp, &self.path)
+        });
+        if let Err(e) = written {
+            // Back to the old file: readers still have it.
+            self.file = old;
+            (self.generation, self.capacity, self.data_start, self.data_end, self.records, self.seq) = saved;
+            self.entries = old_entries;
+            let _ = std::fs::remove_file(&temp);
+            return Err(e);
+        }
+        // Readers of the old file find this and open the path again (or
+        // see the path now names another file, when this can't be written).
+        let _ = old.write_all_at(&FLAG_SUPERSEDED.to_le_bytes(), header::FLAGS);
         Ok(())
     }
 }
@@ -550,7 +619,7 @@ impl Cursor<'_> {
         Ok(self.take(1)?[0])
     }
     fn u32(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(array(self.take(4)?)))
     }
     fn str(&mut self) -> io::Result<String> {
         let len = self.u32()? as usize;
@@ -565,10 +634,10 @@ impl Cursor<'_> {
             tag::FALSE => Value::Bool(false),
             tag::TRUE => Value::Bool(true),
             tag::NUMBER => {
-                let n = f64::from_le_bytes(self.take(8)?.try_into().unwrap());
+                let n = f64::from_le_bytes(array(self.take(8)?));
                 serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
             }
-            tag::INTEGER => Value::from(i64::from_le_bytes(self.take(8)?.try_into().unwrap())),
+            tag::INTEGER => Value::from(i64::from_le_bytes(array(self.take(8)?))),
             tag::STRING => Value::String(self.str()?),
             tag::ARRAY => {
                 let count = self.u32()?;
@@ -613,14 +682,20 @@ fn bad(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
 }
 
+/// The first `N` bytes of `b`, which is at least that long.
+fn array<const N: usize>(b: &[u8]) -> [u8; N] {
+    let mut out = [0; N];
+    out.copy_from_slice(&b[..N]);
+    out
+}
 fn le_u16(b: &[u8], at: u64) -> u16 {
-    u16::from_le_bytes(b[at as usize..at as usize + 2].try_into().unwrap())
+    u16::from_le_bytes(array(&b[at as usize..]))
 }
 fn le_u32(b: &[u8], at: u64) -> u32 {
-    u32::from_le_bytes(b[at as usize..at as usize + 4].try_into().unwrap())
+    u32::from_le_bytes(array(&b[at as usize..]))
 }
 fn le_u64(b: &[u8], at: u64) -> u64 {
-    u64::from_le_bytes(b[at as usize..at as usize + 8].try_into().unwrap())
+    u64::from_le_bytes(array(&b[at as usize..]))
 }
 
 /// A log's index at one moment: where each row's record is.
@@ -818,11 +893,55 @@ mod tests {
         let seq = log.seq();
         let new = ChatRow { id: "#r0".into(), node: markdown("streamed more").dot("gray").id("r0"), step: None };
         assert!(log.replace(&new).unwrap());
-        assert!(log.seq() > seq && log.seq() % 2 == 0);
+        assert!(log.seq() > seq && log.seq().is_multiple_of(2));
         let read = read(&path).unwrap();
         assert_eq!(read[2].node["props"]["text"], "streamed more");
         assert_eq!(read[2].step, Some(Step { is_first: false, is_last: true }), "the step stays the row's");
         assert!(!log.replace(&ChatRow { id: "#nope".into(), node: text("x"), step: None }).unwrap());
+    }
+
+    /// Writes fail from now on, as on a full disk (the file read-only).
+    fn fail_writes(log: &mut ChatLog) {
+        log.file = File::open(&log.path).unwrap();
+    }
+
+    #[test]
+    fn after_a_failed_write_only_a_whole_write_is_taken() {
+        let path = temp("failed");
+        let mut log = ChatLog::create(&path).unwrap();
+        log.set_rows(&rows(chat(2))).unwrap();
+        fail_writes(&mut log);
+        assert!(log.set_rows(&rows(chat(3))).is_err());
+        assert!(log.is_broken());
+        let row = ChatRow { id: "#r0".into(), node: markdown("more").id("r0"), step: None };
+        assert!(log.replace(&row).is_err(), "a partial write waits for a whole one");
+        assert!(log.set_tail(0, &rows(chat(3))).is_err());
+    }
+
+    #[test]
+    fn a_whole_write_after_a_failed_one_makes_the_file_right_again() {
+        let path = temp("repaired");
+        let mut log = ChatLog::create(&path).unwrap();
+        log.set_rows(&rows(chat(2))).unwrap();
+        fail_writes(&mut log);
+        let _ = log.set_rows(&rows(chat(3)));
+        log.set_rows(&rows(chat(3))).unwrap();
+        assert!(!log.is_broken());
+        let read = read(&path).unwrap();
+        assert_eq!(read.len(), 9);
+        assert_eq!(read[8].node["children"][0]["props"]["text"], "**reply** 2 ✓ é");
+    }
+
+    #[test]
+    fn a_publish_after_a_half_done_one_still_ends_even() {
+        let path = temp("parity");
+        let mut log = ChatLog::create(&path).unwrap();
+        log.set_rows(&rows(chat(2))).unwrap();
+        log.seq += 1; // as a publish that stopped after marking "being written"
+        let row = ChatRow { id: "#r0".into(), node: markdown("more").id("r0"), step: None };
+        assert!(log.replace(&row).unwrap());
+        assert!(log.seq().is_multiple_of(2));
+        assert_eq!(read(&path).unwrap()[2].node["props"]["text"], "more", "readers take it");
     }
 
     #[test]
@@ -915,7 +1034,7 @@ mod tests {
                 let at = (seed % bytes.len() as u64) as usize;
                 bytes[at] = (seed >> 32) as u8;
             }
-            if seed % 5 == 0 {
+            if seed.is_multiple_of(5) {
                 bytes.truncate((seed % bytes.len() as u64) as usize);
             }
             std::fs::write(&path, &bytes).unwrap();

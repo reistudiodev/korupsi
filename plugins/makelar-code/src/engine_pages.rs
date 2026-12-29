@@ -25,6 +25,7 @@ use crate::state::State;
 
 /// The pages, in the host's order (Claude Code's own are drawn from its
 /// session instead).
+#[cfg(test)]
 pub const PAGES: &[&str] = &["engine", "model", "permissions", "mcp", "account", "plugins", "skills", "hooks", "memory", "agents", "styles"];
 
 fn opts(list: &[(&str, &str)]) -> Value {

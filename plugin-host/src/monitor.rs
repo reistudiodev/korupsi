@@ -52,7 +52,9 @@ fn check_all() {
 
 #[cfg(target_os = "macos")]
 fn phys_footprint(pid: i32) -> Option<u64> {
+    // SAFETY: `rusage_info_v4` is plain C data; all zeros is valid.
     let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    // SAFETY: `proc_pid_rusage` writes one `rusage_info_v4` into `info`.
     let ret = unsafe {
         libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, &mut info as *mut _ as *mut libc::rusage_info_t)
     };
@@ -74,6 +76,7 @@ fn phys_footprint(pid: i32) -> Option<u64> {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
     use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: the process handle is NULL-checked and closed once; `counters` is sized for the call.
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid as u32);
         if process.is_null() {

@@ -57,6 +57,7 @@ mod platform {
             let _ = std::process::Command::new("osascript").arg("-e").arg(script).spawn();
             return;
         }
+        // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
         unsafe {
             let center: *mut AnyObject = msg_send![class!(UNUserNotificationCenter), currentNotificationCenter];
             if center.is_null() {
@@ -93,6 +94,7 @@ mod platform {
     /// Run from a `.app` with a bundle identifier (not `cargo run`):
     /// UNUserNotificationCenter raises without one.
     fn bundled() -> bool {
+        // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
         unsafe {
             let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
             if bundle.is_null() {
@@ -105,6 +107,7 @@ mod platform {
     }
 
     fn app() -> *mut AnyObject {
+        // SAFETY: `sharedApplication` takes no arguments; callers NULL-check the result.
         unsafe { msg_send![class!(NSApplication), sharedApplication] }
     }
 
@@ -114,6 +117,7 @@ mod platform {
             return;
         }
         let label = count.map(|n| NSString::from_str(&n.to_string()));
+        // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
         unsafe {
             let tile: *mut AnyObject = msg_send![app, dockTile];
             if tile.is_null() {
@@ -128,6 +132,7 @@ mod platform {
     pub fn bounce() {
         let app = app();
         if !app.is_null() {
+            // SAFETY: `app` is the non-NULL shared NSApplication.
             let _: isize = unsafe { msg_send![app, requestUserAttention: 10isize] };
         }
     }

@@ -46,7 +46,7 @@ pub struct SpawnConfig {
     #[serde(default)]
     pub args: Vec<String>,
     /// Passed through from the manifest; enforced in.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the wire format; read by plugins, not the host")]
     #[serde(default)]
     pub permissions: Value,
     #[serde(default)]

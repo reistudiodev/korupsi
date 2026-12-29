@@ -116,6 +116,7 @@ pub fn kill_tree(pid: u32) {
         for child in children(pid) {
             kill_tree(child);
         }
+        // SAFETY: `kill` takes no pointers; a stale pid just fails.
         unsafe { libc::kill(pid as i32, libc::SIGTERM) };
     }
     #[cfg(windows)]

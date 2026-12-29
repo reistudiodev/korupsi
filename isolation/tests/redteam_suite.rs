@@ -13,8 +13,10 @@ use korupsi_isolation::egress_proxy::{is_forbidden_ip, EgressPolicy};
 use korupsi_isolation::exec_bridge::{
     formatter_for_rel_path, IsolatedLspSpec, IsolatedTerminalSpec, LspUriTranslator,
 };
+#[cfg(unix)]
+use korupsi_isolation::ingest::build_safe_folder_tar;
 use korupsi_isolation::ingest::{
-    build_safe_folder_tar, sanitize_git_config, validate_archive_entry_path, validate_git_url,
+    sanitize_git_config, validate_archive_entry_path, validate_git_url,
     validate_zip_bytes,
 };
 use korupsi_isolation::llm_proxy::{LlmProxyConfig, LlmProxyGuard, ProxyDecision};
@@ -186,8 +188,7 @@ fn rt10_host_kiri_internal_docker_internal_lan_and_ssh_agent_blocked() {
     }
     assert!(is_forbidden_ip("::ffff:127.0.0.1".parse().unwrap()));
 
-    let mut cfg = IsolationConfig::default();
-    cfg.uds_dir = Some(PathBuf::from("/run/host-services/ssh-auth.sock"));
+    let cfg = IsolationConfig { uds_dir: Some(PathBuf::from("/run/host-services/ssh-auth.sock")), ..IsolationConfig::default() };
     assert!(cfg.validate().is_err(), "RT-10 must reject Kiri SSH agent socket mount");
 }
 

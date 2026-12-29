@@ -743,7 +743,6 @@ pub fn compatible_version(version: &str, target: &str, max: Option<&str>) -> boo
 ///    `claudeMaxVersion` in plugin.json, so updating it updates the panel too
 /// 3. Isolated binary `<plugin_dir>/bin/claude`, if compatible
 /// 4. Auto-installs exactly `claudeVersion` into `<plugin_dir>/bin/claude`
-#[allow(dead_code)]
 pub fn locate() -> Result<Install, String> {
     locate_with_custom(None)
 }
@@ -822,6 +821,9 @@ pub struct Session {
     next_request: AtomicU64,
 }
 
+/// Rewrites the `claude` command to run somewhere else (a container).
+pub type RehostFn<'a> = dyn Fn(&Command) -> std::io::Result<Command> + Sync + 'a;
+
 pub struct StartOptions<'a> {
     pub install: &'a Install,
     pub workspace: Option<&'a str>,
@@ -860,7 +862,7 @@ pub struct StartOptions<'a> {
     pub mcp_config: Option<&'a Path>,
     /// Isolation Mode: the command as it would start here, turned into the
     /// one that starts it inside the container (`korupsi_isolation::rehost_claude`).
-    pub rehost: Option<&'a (dyn Fn(&Command) -> std::io::Result<Command> + Sync)>,
+    pub rehost: Option<&'a RehostFn<'a>>,
 }
 
 const ALLOW_BYPASS_FLAG: &str = "--allow-dangerously-skip-permissions";

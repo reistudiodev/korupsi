@@ -1,6 +1,7 @@
 //! The six-digit code shown on the computer for pairing a new phone, and
 //! the long-lived token a paired phone uses afterwards.
 
+use korupsi_sync::LockExt;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -28,7 +29,7 @@ impl Default for PairingCode {
 impl PairingCode {
     /// The code to show, and when it expires (a new one once it has).
     pub fn current(&self) -> (String, Instant) {
-        let mut s = self.0.lock().unwrap();
+        let mut s = self.0.locked();
         if Instant::now() >= s.expires {
             renew(&mut s);
         }
@@ -36,12 +37,12 @@ impl PairingCode {
     }
 
     pub fn renew(&self) {
-        renew(&mut self.0.lock().unwrap());
+        renew(&mut self.0.locked());
     }
 
     /// Whether `attempt` is the code; a right one is used up.
     pub fn consume(&self, attempt: &str) -> bool {
-        let mut s = self.0.lock().unwrap();
+        let mut s = self.0.locked();
         if Instant::now() >= s.expires {
             return false;
         }

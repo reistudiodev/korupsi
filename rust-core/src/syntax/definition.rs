@@ -137,17 +137,7 @@ fn find_in_text(
     // or `class Cart`), jumping to its definition would bring us to where we
     // already are. Instead, look up all call sites and usages (references).
     if local.iter().any(|(b, _)| *b == start) {
-        let refs = find_references_in_text(
-            &text,
-            &lexed,
-            word,
-            rules,
-            files,
-            current,
-            root,
-            cancel,
-            &local,
-        );
+        let refs = find_references_in_text(&text, &lexed, &Query { word, rules, cancel }, files, current, root, &local);
         if !refs.is_empty() {
             return refs;
         }
@@ -155,23 +145,11 @@ fn find_in_text(
     }
 
     if let Some(&(byte, ref kind)) = local
-        .iter()
-        .filter(|(b, _)| *b <= start)
-        .next_back()
+        .iter().rfind(|(b, _)| *b <= start)
         .or_else(|| local.first())
     {
         if byte == start {
-            let refs = find_references_in_text(
-                &text,
-                &lexed,
-                word,
-                rules,
-                files,
-                current,
-                root,
-                cancel,
-                &local,
-            );
+            let refs = find_references_in_text(&text, &lexed, &Query { word, rules, cancel }, files, current, root, &local);
             if !refs.is_empty() {
                 return refs;
             }
@@ -214,7 +192,7 @@ fn parse_imports(text: &str, lexed: &Lexed, rules: &Rules) -> Vec<Import> {
     let mut imports = Vec::new();
     for pattern in &rules.imports {
         for caps in pattern.captures_iter(text) {
-            let whole = caps.get(0).unwrap();
+            let Some(whole) = caps.get(0) else { continue };
             if !lexed.is_code(whole.start()) {
                 continue;
             }
@@ -440,7 +418,7 @@ fn default_export(path: &Path, rules: &Rules, files: &Files) -> Vec<Location> {
     let lexed = lexer::lex(&Rope::from_str(&text), rules, false);
     let display = path.to_string_lossy();
     for caps in pattern.captures_iter(&text) {
-        let whole = caps.get(0).unwrap();
+        let Some(whole) = caps.get(0) else { continue };
         if !lexed.is_code(whole.start()) {
             continue;
         }
@@ -528,18 +506,23 @@ fn is_call_syntax(after: &str) -> bool {
     false
 }
 
-fn scan_file_references(
-    display: &str,
-    text: &str,
-    lexed: &Lexed,
-    word: &str,
-    rules: &Rules,
-    defs: &[(usize, String)],
-    calls: &mut Vec<Location>,
-    refs: &mut Vec<Location>,
-    imports: &mut Vec<Location>,
-    cancel: &AtomicBool,
-) {
+/// The name looked for, the language's rules, and the cancel flag.
+struct Query<'a> {
+    word: &'a str,
+    rules: &'a Rules,
+    cancel: &'a AtomicBool,
+}
+
+/// Uses of a name, by kind: calls come first in the results.
+#[derive(Default)]
+struct Found {
+    calls: Vec<Location>,
+    refs: Vec<Location>,
+    imports: Vec<Location>,
+}
+
+fn scan_file_references(display: &str, text: &str, lexed: &Lexed, query: &Query, defs: &[(usize, String)], found: &mut Found) {
+    let Query { word, rules, cancel } = *query;
     if !text.contains(word) {
         return;
     }
@@ -580,29 +563,20 @@ fn scan_file_references(
             || (trimmed_line.contains("require(") && !trimmed_line.starts_with(word));
 
         if is_call {
-            calls.push(location(display, text, byte, word.len(), "call"));
+            found.calls.push(location(display, text, byte, word.len(), "call"));
         } else if is_import {
-            imports.push(location(display, text, byte, word.len(), "import"));
+            found.imports.push(location(display, text, byte, word.len(), "import"));
         } else {
-            refs.push(location(display, text, byte, word.len(), "reference"));
+            found.refs.push(location(display, text, byte, word.len(), "reference"));
         }
     }
 }
 
-fn workspace_references(
-    root: &Path,
-    name: &str,
-    rules: &Rules,
-    files: &Files,
-    current: Option<&Path>,
-    cancel: &AtomicBool,
-    calls: &mut Vec<Location>,
-    refs: &mut Vec<Location>,
-    imports: &mut Vec<Location>,
-) {
+fn workspace_references(root: &Path, query: &Query, files: &Files, current: Option<&Path>, found: &mut Found) {
+    let Query { word: name, rules, cancel } = *query;
     let current = current.and_then(|p| p.canonicalize().ok());
     for relative in crate::search::list_files(root, 200_000) {
-        if cancel.load(Ordering::Relaxed) || calls.len() + refs.len() >= MAX_RESULTS {
+        if cancel.load(Ordering::Relaxed) || found.calls.len() + found.refs.len() >= MAX_RESULTS {
             break;
         }
         let extension = relative.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
@@ -620,63 +594,26 @@ fn workspace_references(
         let lexed = lexer::lex(&Rope::from_str(&text), rules, false);
         let defs = definitions_in_text(&text, &lexed, rules, name);
         let display = path.to_string_lossy();
-        scan_file_references(
-            &display,
-            &text,
-            &lexed,
-            name,
-            rules,
-            &defs,
-            calls,
-            refs,
-            imports,
-            cancel,
-        );
+        scan_file_references(&display, &text, &lexed, query, &defs, found);
     }
 }
 
 fn find_references_in_text(
     text: &str,
     lexed: &Lexed,
-    word: &str,
-    rules: &Rules,
+    query: &Query,
     files: &Files,
     current: Option<&Path>,
     root: Option<&Path>,
-    cancel: &AtomicBool,
     local_defs: &[(usize, String)],
 ) -> Vec<Location> {
     let display = current.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut calls = Vec::new();
-    let mut refs = Vec::new();
-    let mut imports = Vec::new();
-
-    scan_file_references(
-        &display,
-        text,
-        lexed,
-        word,
-        rules,
-        local_defs,
-        &mut calls,
-        &mut refs,
-        &mut imports,
-        cancel,
-    );
-
+    let mut found = Found::default();
+    scan_file_references(&display, text, lexed, query, local_defs, &mut found);
     if let Some(root) = root {
-        workspace_references(
-            root,
-            word,
-            rules,
-            files,
-            current,
-            cancel,
-            &mut calls,
-            &mut refs,
-            &mut imports,
-        );
+        workspace_references(root, query, files, current, &mut found);
     }
+    let Found { calls, mut refs, mut imports } = found;
 
     if !calls.is_empty() {
         let mut results = calls;

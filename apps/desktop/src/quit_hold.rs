@@ -136,10 +136,12 @@ mod keys {
     const COMMAND: u64 = 1 << 20;
 
     pub fn q_down() -> bool {
+        // SAFETY: `CGEventSourceKeyState` takes only values.
         unsafe { CGEventSourceKeyState(SESSION, Q) }
     }
 
     pub fn cmd_q_down() -> bool {
+        // SAFETY: `CGEventSourceFlagsState` takes only a value.
         q_down() && unsafe { CGEventSourceFlagsState(SESSION) } & COMMAND != 0
     }
 }

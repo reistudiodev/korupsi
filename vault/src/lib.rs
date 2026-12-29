@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 const VAULT_VERSION: u8 = 2;
+#[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "com.korupsi.vault";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,6 +46,42 @@ struct SecretEntry {
 /// Process-local master key cache keyed by vault root directory so concurrent
 /// callers initializing a vault cannot race and generate two different keys.
 static MASTER_KEYS: Mutex<Vec<(PathBuf, [u8; 32])>> = Mutex::new(Vec::new());
+
+/// Why a vault operation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum VaultError {
+    #[error("secret name cannot be empty")]
+    EmptyName,
+    /// Reading or writing the vault or its key file (`what` says which step).
+    #[error("{what}: {source}")]
+    Io {
+        what: &'static str,
+        #[source]
+        source: std::io::Error,
+    },
+    /// The vault file isn't one this version can read.
+    #[error("{0}")]
+    Corrupt(String),
+    #[error("vault decryption failed (wrong key, scope, or tampered ciphertext)")]
+    Decrypt,
+    #[error("vault encryption failed")]
+    Encrypt,
+    #[error("RNG error: {0}")]
+    Rng(getrandom::Error),
+    #[error("serialize vault: {0}")]
+    Serialize(#[from] serde_json::Error),
+}
+
+/// Callers that report errors as text can still use `?`.
+impl From<VaultError> for String {
+    fn from(e: VaultError) -> Self {
+        e.to_string()
+    }
+}
+
+fn io(what: &'static str) -> impl FnOnce(std::io::Error) -> VaultError {
+    move |source| VaultError::Io { what, source }
+}
 
 /// A scoped, AEAD-sealed secret store rooted at `root`.
 #[derive(Debug, Clone)]
@@ -84,10 +121,10 @@ impl Vault {
 
     /// Stores or updates secret `name` with plaintext `value`, sealing the vault
     /// atomically to disk.
-    pub fn set(&self, name: &str, value: &str) -> Result<String, String> {
+    pub fn set(&self, name: &str, value: &str) -> Result<String, VaultError> {
         let key = sanitize_name(name);
         if key.is_empty() {
-            return Err("secret name cannot be empty".into());
+            return Err(VaultError::EmptyName);
         }
         let mut plain = self.load_plain()?;
         plain.secrets.insert(
@@ -102,7 +139,7 @@ impl Vault {
     }
 
     /// Retrieves secret `name`, if present.
-    pub fn get(&self, name: &str) -> Result<Option<String>, String> {
+    pub fn get(&self, name: &str) -> Result<Option<String>, VaultError> {
         let key = sanitize_name(name);
         if key.is_empty() {
             return Ok(None);
@@ -112,7 +149,7 @@ impl Vault {
     }
 
     /// Deletes secret `name`. Returns `true` if a secret was removed.
-    pub fn delete(&self, name: &str) -> Result<bool, String> {
+    pub fn delete(&self, name: &str) -> Result<bool, VaultError> {
         let key = sanitize_name(name);
         let mut plain = self.load_plain()?;
         let removed = plain.secrets.remove(&key).is_some();
@@ -123,7 +160,7 @@ impl Vault {
     }
 
     /// Lists stored secret names (never values), sorted alphabetically.
-    pub fn list_names(&self) -> Result<Vec<String>, String> {
+    pub fn list_names(&self) -> Result<Vec<String>, VaultError> {
         let plain = self.load_plain()?;
         Ok(plain.secrets.keys().cloned().collect())
     }
@@ -181,26 +218,26 @@ impl Vault {
         out
     }
 
-    fn load_plain(&self) -> Result<VaultPlain, String> {
+    fn load_plain(&self) -> Result<VaultPlain, VaultError> {
         let path = self.vault_path();
         let raw = match fs::read_to_string(&path) {
             Ok(s) => s,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(VaultPlain::default()),
-            Err(e) => return Err(format!("read vault: {e}")),
+            Err(e) => return Err(io("read vault")(e)),
         };
-        let env: VaultEnvelope = serde_json::from_str(&raw).map_err(|e| format!("parse vault envelope: {e}"))?;
+        let env: VaultEnvelope = serde_json::from_str(&raw).map_err(|e| VaultError::Corrupt(format!("parse vault envelope: {e}")))?;
         if env.version != VAULT_VERSION {
-            return Err(format!("unsupported vault version {}", env.version));
+            return Err(VaultError::Corrupt(format!("unsupported vault version {}", env.version)));
         }
         let nonce_bytes = base64::engine::general_purpose::STANDARD
             .decode(&env.nonce_b64)
-            .map_err(|e| format!("decode nonce: {e}"))?;
+            .map_err(|e| VaultError::Corrupt(format!("decode nonce: {e}")))?;
         let nonce_arr: [u8; 24] = nonce_bytes
             .try_into()
-            .map_err(|_| "invalid vault nonce length".to_string())?;
+            .map_err(|_| VaultError::Corrupt("invalid vault nonce length".into()))?;
         let ciphertext = base64::engine::general_purpose::STANDARD
             .decode(&env.ciphertext_b64)
-            .map_err(|e| format!("decode ciphertext: {e}"))?;
+            .map_err(|e| VaultError::Corrupt(format!("decode ciphertext: {e}")))?;
         let master = self.load_or_create_master_key()?;
         let subkey = derive_subkey(&master, &self.scope);
         let cipher = XChaCha20Poly1305::new(&subkey.into());
@@ -212,17 +249,17 @@ impl Vault {
                     aad: self.scope.as_bytes(),
                 },
             )
-            .map_err(|_| "vault decryption failed (wrong key, scope, or tampered ciphertext)".to_string())?;
-        serde_json::from_slice(&plaintext).map_err(|e| format!("parse vault payload: {e}"))
+            .map_err(|_| VaultError::Decrypt)?;
+        serde_json::from_slice(&plaintext).map_err(|e| VaultError::Corrupt(format!("parse vault payload: {e}")))
     }
 
-    fn save_plain(&self, plain: &VaultPlain) -> Result<(), String> {
+    fn save_plain(&self, plain: &VaultPlain) -> Result<(), VaultError> {
         let master = self.load_or_create_master_key()?;
         let subkey = derive_subkey(&master, &self.scope);
         let cipher = XChaCha20Poly1305::new(&subkey.into());
         let mut nonce = [0u8; 24];
-        getrandom::fill(&mut nonce).map_err(|e| format!("RNG error: {e}"))?;
-        let plaintext = serde_json::to_vec(plain).map_err(|e| format!("serialize vault: {e}"))?;
+        getrandom::fill(&mut nonce).map_err(VaultError::Rng)?;
+        let plaintext = serde_json::to_vec(plain)?;
         let ciphertext = cipher
             .encrypt(
                 &XNonce::from(nonce),
@@ -231,20 +268,20 @@ impl Vault {
                     aad: self.scope.as_bytes(),
                 },
             )
-            .map_err(|_| "vault encryption failed".to_string())?;
+            .map_err(|_| VaultError::Encrypt)?;
         let env = VaultEnvelope {
             version: VAULT_VERSION,
             nonce_b64: base64::engine::general_purpose::STANDARD.encode(nonce),
             ciphertext_b64: base64::engine::general_purpose::STANDARD.encode(ciphertext),
         };
-        let bytes = serde_json::to_vec_pretty(&env).map_err(|e| format!("encode envelope: {e}"))?;
+        let bytes = serde_json::to_vec_pretty(&env)?;
         let path = self.vault_path();
         atomic_write(&path, &bytes)?;
         set_mode_0600(&path);
         Ok(())
     }
 
-    fn load_or_create_master_key(&self) -> Result<[u8; 32], String> {
+    fn load_or_create_master_key(&self) -> Result<[u8; 32], VaultError> {
         let mut cache = MASTER_KEYS.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, k)) = cache.iter().find(|(r, _)| r == &self.root) {
             return Ok(*k);
@@ -266,7 +303,7 @@ impl Vault {
             }
         }
         let mut key = [0u8; 32];
-        getrandom::fill(&mut key).map_err(|e| format!("RNG error: {e}"))?;
+        getrandom::fill(&mut key).map_err(VaultError::Rng)?;
         let hex_str: String = key.iter().map(|b| format!("{b:02x}")).collect();
         let stored_in_keychain = self.use_keychain
             && keychain_set(&account, &hex_str).is_ok()
@@ -280,8 +317,6 @@ impl Vault {
     }
 }
 
-/// Formats a `${vault:NAME}` placeholder for writing into config files without
-/// exposing the plaintext secret.
 /// A 1Password secret reference (`op://vault/item/field`).
 pub fn is_op_ref(value: &str) -> bool {
     let v = value.trim();
@@ -304,6 +339,8 @@ pub fn resolve_op_with(value: &str, read: impl Fn(&str) -> Option<String>) -> St
     read(value.trim()).filter(|v| !v.is_empty()).unwrap_or_else(|| value.to_string())
 }
 
+/// Formats a `${vault:NAME}` placeholder for writing into config files without
+/// exposing the plaintext secret.
 pub fn secret_ref(name: &str) -> String {
     format!("${{vault:{}}}", sanitize_name(name))
 }
@@ -370,14 +407,14 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), VaultError> {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("create dir: {e}"))?;
+        fs::create_dir_all(parent).map_err(io("create dir"))?;
     }
     let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    fs::write(&tmp, bytes).map_err(|e| format!("write tmp: {e}"))?;
+    fs::write(&tmp, bytes).map_err(io("write tmp"))?;
     set_mode_0600(&tmp);
-    fs::rename(&tmp, path).map_err(|e| format!("rename tmp: {e}"))
+    fs::rename(&tmp, path).map_err(io("rename tmp"))
 }
 
 fn set_mode_0600(path: &Path) {

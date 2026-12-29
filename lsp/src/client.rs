@@ -5,6 +5,7 @@
 //! reader thread. The server's own small requests (`workspace/configuration`,
 //! `client/registerCapability`, progress tokens) are answered here.
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 use korupsi_dap::framer::{encode, Framer};
 use serde_json::{json, Value};
 
+use crate::error::LspError;
 use crate::types::Diagnostic;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +36,7 @@ pub enum ServerEvent {
     Exited { stderr_tail: String },
 }
 
-pub type Reply = Sender<Result<Value, String>>;
+pub type Reply = Sender<Result<Value, LspError>>;
 
 type Callback = Arc<dyn Fn(ServerEvent) + Send + Sync>;
 
@@ -57,7 +59,7 @@ pub struct LspClient {
 
 impl LspClient {
     /// Starts `program args…` in `root`, with the user's login PATH.
-    pub fn start(program: &Path, args: &[String], root: &Path, on_event: impl Fn(ServerEvent) + Send + Sync + 'static) -> Result<Self, String> {
+    pub fn start(program: &Path, args: &[String], root: &Path, on_event: impl Fn(ServerEvent) + Send + Sync + 'static) -> Result<Self, LspError> {
         let mut cmd = Command::new(program);
         korupsi_dap::env::no_console_window(&mut cmd);
         cmd.args(args).envs(korupsi_dap::env::load());
@@ -75,7 +77,7 @@ impl LspClient {
         args: &[String],
         env: &HashMap<String, String>,
         on_event: impl Fn(ServerEvent) + Send + Sync + 'static,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, LspError> {
         let mut cmd = Command::new(program);
         korupsi_dap::env::no_console_window(&mut cmd);
         cmd.args(args).envs(env);
@@ -86,10 +88,10 @@ impl LspClient {
         mut cmd: Command,
         label: &str,
         on_event: impl Fn(ServerEvent) + Send + Sync + 'static,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, LspError> {
         let on_event: Callback = Arc::new(on_event);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = cmd.spawn().map_err(|e| format!("{label} couldn't start: {e}"))?;
+        let mut child = cmd.spawn().map_err(|source| LspError::Start { label: label.to_owned(), source })?;
         let shared = Arc::new(Mutex::new(Shared {
             next_id: 0,
             pending: HashMap::new(),
@@ -104,7 +106,7 @@ impl LspClient {
     }
 
     /// `initialize` then `initialized`: what the editor can do, the root.
-    pub fn initialize(&self, root: &Path, options: &Value, timeout: Duration) -> Result<Value, String> {
+    pub fn initialize(&self, root: &Path, options: &Value, timeout: Duration) -> Result<Value, LspError> {
         let uri = crate::path_to_uri(root);
         let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.initialize_uri(&uri, &root.to_string_lossy(), &name, options, timeout)
@@ -119,7 +121,7 @@ impl LspClient {
         name: &str,
         options: &Value,
         timeout: Duration,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, LspError> {
         let params = json!({
             "processId": std::process::id(),
             "clientInfo": { "name": "Korupsi", "version": env!("CARGO_PKG_VERSION") },
@@ -131,25 +133,25 @@ impl LspClient {
         });
         let (tx, rx) = mpsc::channel();
         self.request("initialize", params, tx);
-        let caps = rx.recv_timeout(timeout).map_err(|_| "The language server didn't answer `initialize`.".to_owned())??;
-        *self.capabilities.lock().unwrap() = caps["capabilities"].clone();
+        let caps = rx.recv_timeout(timeout).map_err(|_| LspError::Timeout("initialize"))??;
+        *self.capabilities.locked() = caps["capabilities"].clone();
         self.notify("initialized", json!({}));
         Ok(caps)
     }
 
     /// The server's capabilities (from `initialize`).
     pub fn capabilities(&self) -> Value {
-        self.capabilities.lock().unwrap().clone()
+        self.capabilities.locked().clone()
     }
 
     /// Sends a request; its result (or error) goes to `reply`. The id, to
     /// cancel it.
     pub fn request(&self, method: &str, params: Value, reply: Reply) -> i64 {
         let id = {
-            let mut s = self.shared.lock().unwrap();
+            let mut s = self.shared.locked();
             s.next_id += 1;
             if s.finished {
-                let _ = reply.send(Err("The language server has stopped.".into()));
+                let _ = reply.send(Err(LspError::Stopped));
                 return s.next_id;
             }
             let id = s.next_id;
@@ -166,7 +168,7 @@ impl LspClient {
 
     /// `$/cancelRequest`: the answer is no longer wanted.
     pub fn cancel(&self, id: i64) {
-        if self.shared.lock().unwrap().pending.remove(&id).is_some() {
+        if self.shared.locked().pending.remove(&id).is_some() {
             self.notify("$/cancelRequest", json!({ "id": id }));
         }
     }
@@ -177,7 +179,7 @@ impl LspClient {
     }
 
     pub fn is_running(&self) -> bool {
-        !self.shared.lock().unwrap().finished
+        !self.shared.locked().finished
     }
 
     /// `shutdown` and `exit`, then the process is stopped if it lingers.
@@ -188,7 +190,7 @@ impl LspClient {
             let _ = rx.recv_timeout(Duration::from_secs(2));
             self.notify("exit", Value::Null);
         }
-        if let Some(mut child) = self.child.lock().unwrap().take() {
+        if let Some(mut child) = self.child.locked().take() {
             let deadline = Instant::now() + Duration::from_secs(2);
             while child.try_wait().ok().flatten().is_none() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(20));
@@ -255,7 +257,7 @@ fn client_capabilities() -> Value {
 }
 
 fn send(writer: &Mutex<Box<dyn Write + Send>>, message: &Value) {
-    let mut w = writer.lock().unwrap();
+    let mut w = writer.locked();
     let _ = w.write_all(&encode(message)).and_then(|_| w.flush());
 }
 
@@ -267,7 +269,7 @@ fn read_stderr(mut source: impl Read + Send + 'static, shared: Arc<Mutex<Shared>
                 break;
             }
             {
-                let mut s = shared.lock().unwrap();
+                let mut s = shared.locked();
                 s.stderr_tail.extend_from_slice(&buf[..n]);
                 let len = s.stderr_tail.len();
                 if len > 4096 {
@@ -295,7 +297,7 @@ fn read_protocol(mut source: impl Read + Send + 'static, shared: Arc<Mutex<Share
         fail_pending(&shared);
         // The stderr reader may still be draining: give it a moment.
         std::thread::sleep(Duration::from_millis(50));
-        let tail = String::from_utf8_lossy(&shared.lock().unwrap().stderr_tail).into_owned();
+        let tail = String::from_utf8_lossy(&shared.locked().stderr_tail).into_owned();
         on_event(ServerEvent::Exited { stderr_tail: tail });
     });
 }
@@ -307,9 +309,9 @@ fn dispatch(message: Value, shared: &Mutex<Shared>, writer: &Mutex<Box<dyn Write
         // A response.
         (None, true) => {
             let Some(id) = message["id"].as_i64() else { return };
-            let Some(tx) = shared.lock().unwrap().pending.remove(&id) else { return };
+            let Some(tx) = shared.locked().pending.remove(&id) else { return };
             let result = match message.get("error") {
-                Some(e) if !e.is_null() => Err(e["message"].as_str().unwrap_or("The language server reported an error.").to_owned()),
+                Some(e) if !e.is_null() => Err(LspError::Server(e["message"].as_str().unwrap_or("The language server reported an error.").to_owned())),
                 _ => Ok(message.get("result").cloned().unwrap_or(Value::Null)),
             };
             let _ = tx.send(result);
@@ -357,7 +359,7 @@ fn dispatch(message: Value, shared: &Mutex<Shared>, writer: &Mutex<Box<dyn Write
                     };
                     let v = &params["value"];
                     let title = {
-                        let mut s = shared.lock().unwrap();
+                        let mut s = shared.locked();
                         if let Some(t) = v["title"].as_str() {
                             s.progress_titles.insert(token.clone(), t.to_owned());
                         }
@@ -382,11 +384,11 @@ fn dispatch(message: Value, shared: &Mutex<Shared>, writer: &Mutex<Box<dyn Write
 
 fn fail_pending(shared: &Mutex<Shared>) {
     let pending: Vec<Reply> = {
-        let mut s = shared.lock().unwrap();
+        let mut s = shared.locked();
         s.finished = true;
         s.pending.drain().map(|(_, tx)| tx).collect()
     };
     for tx in pending {
-        let _ = tx.send(Err("The language server has stopped.".into()));
+        let _ = tx.send(Err(LspError::Stopped));
     }
 }

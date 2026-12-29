@@ -126,38 +126,6 @@ fn truncate_chars(s: &str, max: usize) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classifies_images_pdfs_and_text_documents() {
-        assert_eq!(classify("design.PNG"), AttachmentKind::Image);
-        assert_eq!(classify("spec.pdf"), AttachmentKind::Pdf);
-        assert_eq!(classify("notes.md"), AttachmentKind::Text);
-        assert_eq!(classify("src/main.rs"), AttachmentKind::Other);
-    }
-
-    #[test]
-    fn extracts_simple_pdf_literal_text() {
-        let dir = std::env::temp_dir().join(format!("makelar-pdf-test-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        let pdf = dir.join("sample.pdf");
-        std::fs::write(&pdf, b"%PDF-1.4\nBT (Hello Korupsi PDF) Tj ET\n%%EOF").unwrap();
-        let block = format_pdf_block(&pdf, "sample.pdf");
-        assert!(block.contains("application/pdf"));
-        assert!(block.contains("Hello Korupsi PDF"));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn previews_csv_tsv_as_markdown_table_and_detects_audio() {
-        let md = format_delimited_preview("name,score\nAlice,95\nBob,88\n", ',', 10);
-        assert!(md.contains("| name | score |") && md.contains("| Alice | 95 |"));
-        assert!(is_audio_file("meeting.m4a") && is_audio_file("clip.WAV") && !is_audio_file("notes.txt"));
-    }
-}
-
 /// Formats CSV or TSV text into a compact Markdown table preview.
 pub fn format_delimited_preview(content: &str, sep: char, max_rows: usize) -> String {
     let rows: Vec<Vec<String>> = content
@@ -190,4 +158,36 @@ pub fn preview_zip_entries(path: &Path, limit: usize) -> Result<Vec<String>, Str
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
     Ok(String::from_utf8_lossy(&out.stdout).lines().take(limit).map(String::from).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_images_pdfs_and_text_documents() {
+        assert_eq!(classify("design.PNG"), AttachmentKind::Image);
+        assert_eq!(classify("spec.pdf"), AttachmentKind::Pdf);
+        assert_eq!(classify("notes.md"), AttachmentKind::Text);
+        assert_eq!(classify("src/main.rs"), AttachmentKind::Other);
+    }
+
+    #[test]
+    fn extracts_simple_pdf_literal_text() {
+        let dir = std::env::temp_dir().join(format!("makelar-pdf-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let pdf = dir.join("sample.pdf");
+        std::fs::write(&pdf, b"%PDF-1.4\nBT (Hello Korupsi PDF) Tj ET\n%%EOF").unwrap();
+        let block = format_pdf_block(&pdf, "sample.pdf");
+        assert!(block.contains("application/pdf"));
+        assert!(block.contains("Hello Korupsi PDF"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn previews_csv_tsv_as_markdown_table_and_detects_audio() {
+        let md = format_delimited_preview("name,score\nAlice,95\nBob,88\n", ',', 10);
+        assert!(md.contains("| name | score |") && md.contains("| Alice | 95 |"));
+        assert!(is_audio_file("meeting.m4a") && is_audio_file("clip.WAV") && !is_audio_file("notes.txt"));
+    }
 }

@@ -117,8 +117,9 @@ pub fn legacy(devices: &mut Vec<Device>) -> &mut Device {
         return &mut devices[i];
     }
     let t = now();
+    let i = devices.len();
     devices.push(Device { id: LEGACY.into(), name: "Older Korupsi app".into(), token_sha256: String::new(), scope: Scope::Full, paired_at: t, last_seen: t });
-    devices.last_mut().unwrap()
+    &mut devices[i]
 }
 
 /// A name from the phone, trimmed to something safe to show.

@@ -245,7 +245,7 @@ pub fn list_sessions(workspace: &Path) -> Vec<SessionSummary> {
         }
     }
 
-    sessions.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+    sessions.sort_by_key(|s| std::cmp::Reverse(s.timestamp));
     sessions
 }
 
@@ -303,6 +303,7 @@ fn list_agy_sessions(root: &Path, workspace: &str) -> Vec<SessionSummary> {
 /// Saves Antigravity conversation `session_id` as a transcript the history
 /// reads like Claude Code's: a `session` header with the folder, then the
 /// messages. Rewritten whole each time, keeping the renames it had.
+#[cfg(test)]
 pub fn save_agy_session(data_dir: &Path, session_id: &str, workspace: &Path, items: &[Item]) -> std::io::Result<()> {
     save_engine_session(data_dir, EngineKind::Antigravity, session_id, workspace, None, items)
 }
@@ -624,11 +625,10 @@ fn load_grok_session(path: &Path) -> Result<(Vec<Item>, String, f64), String> {
                     push(&mut items, ItemKind::Assistant { text: chunk.to_string(), streaming: false });
                 }
             }
-            "agent_thought_chunk" => {
-                if !chunk.is_empty() && !matches!(items.last(), Some(Item { kind: ItemKind::Thought { .. }, .. })) {
+            "agent_thought_chunk"
+                if !chunk.is_empty() && !matches!(items.last(), Some(Item { kind: ItemKind::Thought { .. }, .. })) => {
                     push(&mut items, ItemKind::Thought { secs: Some(0.0) });
                 }
-            }
             "tool_call" => {
                 let (name, args) = acp::translate(&acp::tool_name(update), &update["rawInput"]);
                 let (name, input) = crate::engine::makelar::canonical_tool(&name, &args);
@@ -1107,13 +1107,12 @@ pub fn delete_session(path: &Path) -> Result<(), String> {
     // Try moving to ~/.Trash first
     if let Some(home) = korupsi_plugin_sdk::home_dir() {
         let trash_dir = home.join(".Trash");
-        if trash_dir.exists() {
-            let file_name = path.file_name().unwrap();
+        if let Some(file_name) = path.file_name().filter(|_| trash_dir.exists()) {
             let dest = trash_dir.join(file_name);
             if std::fs::rename(path, &dest).is_ok() {
                 let companion = path.with_extension("");
-                if companion.is_dir() {
-                    let _ = std::fs::rename(&companion, trash_dir.join(companion.file_name().unwrap()));
+                if let Some(name) = companion.file_name().filter(|_| companion.is_dir()) {
+                    let _ = std::fs::rename(&companion, trash_dir.join(name));
                 }
                 return Ok(());
             }

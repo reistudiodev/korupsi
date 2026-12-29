@@ -306,6 +306,7 @@ impl SessionMeta {
     }
 
     /// The conversations linked to `url`.
+    #[cfg(test)]
     pub fn linked_to(&self, url: &str) -> Vec<&str> {
         self.links.iter().filter(|(_, items)| items.iter().any(|i| i.url == url)).map(|(id, _)| id.as_str()).collect()
     }

@@ -159,12 +159,22 @@ mod tests {
         let id = manager::lock_global().open("abc");
         manager::lock_global().apply_edit(id, 3, 3, "d");
 
+        // Hold the one save worker on another buffer's save, so the edit
+        // below surely lands before this save finishes.
+        let blocker = manager::lock_global().open("x");
+        manager::lock_global().apply_edit(blocker, 1, 1, "y");
+        let (release, held) = mpsc::channel::<()>();
+        assert!(save_in_background(blocker, dir.join("blocker.txt"), Box::new(move |_, _| {
+            let _ = held.recv();
+        })));
+
         // Edit after the snapshot: the save writes "abcd" but must leave
         // the buffer dirty because "abcde" was never written.
         let (tx, rx) = mpsc::channel();
         let queued = save_in_background(id, path.clone(), Box::new(move |r, dirty| tx.send((r, dirty)).unwrap()));
         assert!(queued);
         manager::lock_global().apply_edit(id, 4, 4, "e");
+        release.send(()).unwrap();
         let (result, still_dirty) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(result.is_ok());
         assert_eq!(fs::read_to_string(&path).unwrap().len(), 4);

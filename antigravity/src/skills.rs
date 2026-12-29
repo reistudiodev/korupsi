@@ -146,7 +146,8 @@ fn frontmatter(text: &str) -> (Option<String>, Option<String>) {
                 }
                 continue;
             }
-            let (key, parts) = block.take().unwrap();
+        }
+        if let Some((key, parts)) = block.take() {
             finish(key, parts.join(" "), &mut name, &mut description);
         }
         let Some((key, value)) = line.split_once(':') else { continue };

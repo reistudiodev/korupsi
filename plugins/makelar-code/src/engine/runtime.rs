@@ -428,7 +428,7 @@ pub fn start(kind: EngineKind, launch: Launch, on_event: impl Fn(Event) + Send +
                 max_tokens: config.opt("maxTokens").parse().ok().filter(|n| *n > 0),
             };
             drop(on_exit);
-            RuntimeEngine::Api(agent_runtime::openai_compat::OpenAiCompatEngine::start(options, shared)?)
+            RuntimeEngine::Api(Box::new(agent_runtime::openai_compat::OpenAiCompatEngine::start(options, shared)?))
         }
         other => return Err(format!("{} isn't run by the shared runtime.", other.label())),
     };
@@ -868,7 +868,7 @@ fn isolated_tool_executor_from_env() -> Option<Arc<korupsi_isolation::ContainerT
 
 /// Korupsi's own MCP server (`makelar`: korupsi_* tools via
 /// tool_search), unless it's off in this chat.
-fn own_tools(tools_off: &[String]) -> Option<(String, String, Vec<String>, Vec<(String, String)>)> {
+fn own_tools(tools_off: &[String]) -> Option<crate::McpServerSpec> {
     crate::tools_mcp_server().filter(|(name, ..)| !crate::tool_overrides::server_off(tools_off, name))
 }
 

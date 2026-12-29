@@ -10,6 +10,7 @@ pub mod rules;
 #[cfg(feature = "syntax-tree")]
 pub mod tree;
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -34,18 +35,18 @@ fn buffer_languages() -> &'static Mutex<HashMap<BufferId, String>> {
 pub fn register_language(id: &str, json: &str, extensions: &[String]) -> Result<(), String> {
     let mut rules = Rules::from_json(json)?;
     rules.extensions = extensions.iter().map(|e| e.trim_start_matches('.').to_lowercase()).collect();
-    languages().lock().unwrap().insert(id.to_string(), Arc::new(rules));
+    languages().locked().insert(id.to_string(), Arc::new(rules));
     Ok(())
 }
 
 /// Forgets every registered language (the plugin set changed).
 pub fn clear_languages() {
-    languages().lock().unwrap().clear();
+    languages().locked().clear();
 }
 
 /// Which language a buffer is in; `None` = plain text.
 pub fn set_buffer_language(buffer: BufferId, language: Option<&str>) {
-    let mut map = buffer_languages().lock().unwrap();
+    let mut map = buffer_languages().locked();
     match language {
         Some(id) => map.insert(buffer, id.to_string()),
         None => map.remove(&buffer),
@@ -53,11 +54,11 @@ pub fn set_buffer_language(buffer: BufferId, language: Option<&str>) {
 }
 
 pub(crate) fn rules_for_language(id: &str) -> Option<Arc<Rules>> {
-    languages().lock().unwrap().get(id).cloned()
+    languages().locked().get(id).cloned()
 }
 
 pub(crate) fn rules_for_buffer(buffer: BufferId) -> Option<Arc<Rules>> {
-    let id = buffer_languages().lock().unwrap().get(&buffer).cloned()?;
+    let id = buffer_languages().locked().get(&buffer).cloned()?;
     rules_for_language(&id)
 }
 

@@ -6,9 +6,11 @@
 pub mod breakpoints;
 pub mod client;
 pub mod env;
+pub mod error;
 pub mod framer;
 pub mod launch;
 pub mod prelaunch;
 
 pub use client::{DapClient, DapEvent, Pending};
+pub use error::DapError;
 pub use launch::{Adapter, AdapterDefinition, LaunchConfiguration, Resolution};

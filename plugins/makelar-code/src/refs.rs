@@ -15,8 +15,11 @@ pub type Pr = (u64, String, String);
 
 const PR_EVERY: Duration = Duration::from_secs(300);
 
-fn pr_cache() -> &'static Mutex<HashMap<PathBuf, (Instant, Vec<Pr>)>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, Vec<Pr>)>>> = OnceLock::new();
+/// Each repository's pull requests and when they were read.
+type PrCache = Mutex<HashMap<PathBuf, (Instant, Vec<Pr>)>>;
+
+fn pr_cache() -> &'static PrCache {
+    static CACHE: OnceLock<PrCache> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 

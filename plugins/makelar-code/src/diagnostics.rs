@@ -373,7 +373,7 @@ pub fn on_battery() -> bool {
             .map(|dir| dir.flatten().any(|e| std::fs::read_to_string(e.path().join("status")).is_ok_and(|s| s.trim() == "Discharging")))
             .unwrap_or(false);
     }
-    #[allow(unreachable_code)]
+    #[expect(unreachable_code, reason = "the fallback after the per-OS returns")]
     false
 }
 

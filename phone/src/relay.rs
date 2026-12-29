@@ -15,6 +15,7 @@
 //! can't pair with the QR code's shared key, only with the six digits
 //! (rate-limited) or a phone's own token.
 
+use korupsi_sync::LockExt;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,7 +93,7 @@ impl RelayConfig {
             return Err("Pick a port from 1024 up for the server's end.".into());
         }
         let url = self.public_url.trim();
-        if !url.is_empty() && !(url.starts_with("wss://") || url.starts_with("ws://")) {
+        if !url.is_empty() && !url.starts_with("wss://") && !url.starts_with("ws://") {
             return Err("The public URL starts with wss:// (or ws://).".into());
         }
         Ok(())
@@ -124,23 +125,23 @@ impl Default for Relay {
 
 impl Relay {
     pub fn status(&self) -> RelayStatus {
-        self.status.lock().unwrap().clone()
+        self.status.locked().clone()
     }
 
     pub fn is_on(&self) -> bool {
-        self.stop.lock().unwrap().is_some()
+        self.stop.locked().is_some()
     }
 
     pub fn start(&self, config: RelayConfig, local_port: u16) {
         self.stop();
         let stop = Arc::new(AtomicBool::new(false));
-        *self.stop.lock().unwrap() = Some(stop.clone());
-        *self.status.lock().unwrap() = RelayStatus::Connecting;
+        *self.stop.locked() = Some(stop.clone());
+        *self.status.locked() = RelayStatus::Connecting;
         let (status, child_slot) = (self.status.clone(), self.child.clone());
         std::thread::spawn(move || {
             let mut wait = Duration::from_secs(3);
             while !stop.load(Ordering::SeqCst) {
-                *status.lock().unwrap() = RelayStatus::Connecting;
+                *status.locked() = RelayStatus::Connecting;
                 let spawned = crate::session::no_console_window(&mut Command::new("ssh"))
                     .args(config.ssh_args(local_port))
                     .stdin(Stdio::null())
@@ -150,24 +151,24 @@ impl Relay {
                 let mut child = match spawned {
                     Ok(c) => c,
                     Err(e) => {
-                        *status.lock().unwrap() = RelayStatus::Failed(format!("Couldn't run ssh: {e}"));
+                        *status.locked() = RelayStatus::Failed(format!("Couldn't run ssh: {e}"));
                         return;
                     }
                 };
                 let stderr = child.stderr.take();
-                *child_slot.lock().unwrap() = Some(child);
+                *child_slot.locked() = Some(child);
                 let started = Instant::now();
                 // Up once it has stayed up; down when it exits.
                 let exited = loop {
                     if stop.load(Ordering::SeqCst) {
                         break None;
                     }
-                    let done = child_slot.lock().unwrap().as_mut().map(|c| c.try_wait());
+                    let done = child_slot.locked().as_mut().map(|c| c.try_wait());
                     match done {
                         Some(Ok(Some(st))) => break Some(st),
                         Some(Ok(None)) => {
                             if started.elapsed() > SETTLED {
-                                let mut s = status.lock().unwrap();
+                                let mut s = status.locked();
                                 if *s != RelayStatus::Up {
                                     *s = RelayStatus::Up;
                                 }
@@ -178,7 +179,7 @@ impl Relay {
                         _ => break None,
                     }
                 };
-                child_slot.lock().unwrap().take();
+                child_slot.locked().take();
                 if exited.is_none() {
                     return;
                 }
@@ -186,7 +187,7 @@ impl Relay {
                 if let Some(mut e) = stderr {
                     let _ = e.read_to_string(&mut err);
                 }
-                *status.lock().unwrap() = RelayStatus::Failed(explain(&err));
+                *status.locked() = RelayStatus::Failed(explain(&err));
                 let until = Instant::now() + wait;
                 while Instant::now() < until && !stop.load(Ordering::SeqCst) {
                     std::thread::sleep(Duration::from_millis(200));
@@ -197,14 +198,14 @@ impl Relay {
     }
 
     pub fn stop(&self) {
-        if let Some(stop) = self.stop.lock().unwrap().take() {
+        if let Some(stop) = self.stop.locked().take() {
             stop.store(true, Ordering::SeqCst);
         }
-        if let Some(mut child) = self.child.lock().unwrap().take() {
+        if let Some(mut child) = self.child.locked().take() {
             let _ = child.kill();
             let _ = child.wait();
         }
-        *self.status.lock().unwrap() = RelayStatus::Off;
+        *self.status.locked() = RelayStatus::Off;
     }
 }
 

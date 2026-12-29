@@ -116,7 +116,6 @@ pub fn start(
 }
 
 /// `start` with explicit settings and key (uses default empty `grok::Home`).
-#[allow(clippy::too_many_arguments)]
 pub fn start_with(
     settings: &Settings,
     api_key: Option<&str>,
@@ -131,7 +130,7 @@ pub fn start_with(
 
 /// `start` with explicit settings, key, and custom `grok::Home` (persona prompt,
 /// MCP servers, RTK hook).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate grok launch setting")]
 pub fn start_with_home(
     settings: &Settings,
     api_key: Option<&str>,

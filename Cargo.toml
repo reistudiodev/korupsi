@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "rust-core",
+    "sync",
     "apps/desktop",
     "plugin-host",
     "plugin-client",
@@ -36,7 +37,27 @@ license = "Apache-2.0"
 repository = "https://github.com/reistudiodev/korupsi"
 edition = "2021"
 
+# Lints every crate inherits (`[lints] workspace = true`). CI runs Clippy with
+# `-D warnings`, so these are errors there.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+# Every `unsafe` block says why it is sound (`// SAFETY: …`).
+undocumented_unsafe_blocks = "warn"
+# Production code handles errors and poisoned locks; tests may unwrap
+# (clippy.toml: allow-unwrap-in-tests).
+unwrap_used = "warn"
+dbg_macro = "warn"
+# `#[expect(lint, reason = "…")]` instead of `#[allow]`: a stale one is reported.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# Folding an `if` into a match guard changes which arm runs when the guard is
+# false (the `_ => {}` arm instead of the matched one), so it isn't applied.
+collapsible_match = "allow"
+
 [workspace.dependencies]
+korupsi-sync = { path = "sync" }
 ropey = "1.6"
 libc = "0.2"
 # Search: the same regex engine and directory walker ripgrep uses (and so

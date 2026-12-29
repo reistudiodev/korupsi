@@ -42,6 +42,7 @@ mod imp {
         let files = limits.open_files.clamp(16, 10_240);
         // Own process group, so killpg also reaches anything the plugin spawns.
         cmd.process_group(0);
+        // SAFETY: the closure runs in the forked child before exec and only calls `setrlimit`, which is async-signal-safe.
         unsafe {
             // Only async-signal-safe calls in here.
             cmd.pre_exec(move || {
@@ -58,6 +59,7 @@ mod imp {
 
     fn set_limit(resource: i32, soft: u64, hard: u64) -> io::Result<()> {
         let limit = libc::rlimit { rlim_cur: soft as _, rlim_max: hard as _ };
+        // SAFETY: `limit` is a live `rlimit` for the call.
         if unsafe { libc::setrlimit(resource as _, &limit) } != 0 {
             return Err(io::Error::last_os_error());
         }
@@ -71,11 +73,13 @@ mod imp {
     impl Group {
         /// Asks the whole group to stop (SIGTERM).
         pub fn terminate(&self) {
+            // SAFETY: `killpg` takes no pointers; a stale group just fails.
             unsafe { libc::killpg(self.pgid, libc::SIGTERM) };
         }
 
         /// Stops the whole group now (SIGKILL).
         pub fn kill(&self) {
+            // SAFETY: `killpg` takes no pointers; a stale group just fails.
             unsafe { libc::killpg(self.pgid, libc::SIGKILL) };
         }
 
@@ -116,7 +120,9 @@ mod imp {
     }
 
     // A job handle can be used from any thread.
+    // SAFETY: a job object handle may be used from any thread.
     unsafe impl Send for Group {}
+    // SAFETY: a job object handle may be used from any thread.
     unsafe impl Sync for Group {}
 
     pub fn prepare(cmd: &mut Command, _limits: &Limits) {
@@ -124,6 +130,7 @@ mod imp {
     }
 
     pub fn attach(child: &Child, limits: &Limits) -> io::Result<Group> {
+        // SAFETY: handles are NULL-checked; the limit struct is live and sized for `SetInformationJobObject`.
         unsafe {
             let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if job.is_null() {
@@ -156,6 +163,7 @@ mod imp {
         pub fn terminate(&self) {}
 
         pub fn kill(&self) {
+            // SAFETY: `self.job` is the job handle this group owns.
             unsafe { TerminateJobObject(self.job, KILLED_EXIT) };
         }
 
@@ -168,7 +176,9 @@ mod imp {
                 listed: u32,
                 ids: [usize; 64],
             }
+            // SAFETY: `List` is plain C data; all zeros is valid.
             let mut list: List = unsafe { std::mem::zeroed() };
+            // SAFETY: `list` is a live buffer of `size_of::<List>()` bytes for the job's pid list.
             let ok = unsafe {
                 QueryInformationJobObject(
                     self.job,
@@ -186,7 +196,9 @@ mod imp {
 
         /// Whether the job ended a process for going over its CPU time.
         fn hit_cpu_limit(&self) -> bool {
+            // SAFETY: plain C data; all zeros is valid.
             let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
+            // SAFETY: `info` is a live struct of the size passed.
             let ok = unsafe {
                 QueryInformationJobObject(
                     self.job,
@@ -203,6 +215,7 @@ mod imp {
     impl Drop for Group {
         fn drop(&mut self) {
             // KILL_ON_JOB_CLOSE: whatever is still in the job ends here.
+            // SAFETY: `self.job` is the job handle this group owns, closed once.
             unsafe { CloseHandle(self.job) };
         }
     }

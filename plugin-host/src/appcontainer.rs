@@ -19,7 +19,7 @@
 //! folders go to the Recycle Bin, but a granted workspace is the user's.
 
 // Built everywhere so the command-line quoting is tested on every OS.
-#![cfg_attr(not(windows), allow(dead_code))]
+#![cfg_attr(not(windows), expect(dead_code, reason = "Windows-only sandbox; built everywhere for its tests"))]
 
 use std::path::PathBuf;
 
@@ -194,6 +194,7 @@ mod imp {
     impl SetupLock {
         fn acquire() -> Option<Self> {
             let name = wide(OsStr::new("Local\\KorupsiAppContainerSetup"));
+            // SAFETY: `name` is a NUL-terminated UTF-16 string live across the call; the handle is NULL-checked.
             unsafe {
                 let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
                 if handle.is_null() {
@@ -212,6 +213,7 @@ mod imp {
 
     impl Drop for SetupLock {
         fn drop(&mut self) {
+            // SAFETY: `self.0` is the mutex handle this lock owns, released and closed once.
             unsafe {
                 ReleaseMutex(self.0);
                 CloseHandle(self.0);
@@ -228,6 +230,7 @@ mod imp {
         let wname = wide(OsStr::new(name));
         let display = wide(OsStr::new("Korupsi plugin"));
         let mut sid: PSID = std::ptr::null_mut();
+        // SAFETY: NUL-terminated UTF-16 strings live across the calls; `sid` is an out-parameter.
         unsafe {
             let hr = CreateAppContainerProfile(wname.as_ptr(), display.as_ptr(), display.as_ptr(), std::ptr::null(), 0, &mut sid);
             if hr == HRESULT_ALREADY_EXISTS {
@@ -254,6 +257,7 @@ mod imp {
         let wname = wide(OsStr::new(name));
         let mut sid: PSID = std::ptr::null_mut();
         let mut problems = Vec::new();
+        // SAFETY: `wname` is a live NUL-terminated UTF-16 string; `sid` is freed once below.
         unsafe {
             if DeriveAppContainerSidFromAppContainerName(wname.as_ptr(), &mut sid) == 0 {
                 // Folders that are gone (the plugin's own) need nothing.
@@ -273,6 +277,7 @@ mod imp {
     /// Sets (or, with REVOKE_ACCESS, removes) `sid`'s entry in `path`'s ACL.
     fn set_entry(path: &Path, sid: PSID, access: u32, mode: ACCESS_MODE) -> Result<(), String> {
         let wpath = wide(path.as_os_str());
+        // SAFETY: `wpath` is a live NUL-terminated UTF-16 string; the buffers Windows allocates are freed with LocalFree.
         unsafe {
             let mut old: *mut ACL = std::ptr::null_mut();
             let mut descriptor = std::ptr::null_mut();
@@ -347,90 +352,98 @@ mod imp {
                 Ok(())
             })();
             if let Err(e) = granted {
+                // SAFETY: `sid` came from `profile_sid` and is freed once.
                 unsafe { FreeSid(sid) };
                 return Err(e);
             }
             sid
         };
+        // SAFETY: `sid` is a valid AppContainer SID until it is freed on the next line.
         let result = unsafe { start(sid, spec.network, entry, args) };
+        // SAFETY: `sid` came from `profile_sid` and is freed once.
         unsafe { FreeSid(sid) };
         result
     }
 
     unsafe fn start(sid: PSID, network: bool, entry: &str, args: &[String]) -> Result<u32, String> {
-        // The internetClient capability, only when the network was granted.
-        let mut internet = [0u8; 68]; // SECURITY_MAX_SID_SIZE
-        let mut size = internet.len() as u32;
-        let mut caps: Vec<SID_AND_ATTRIBUTES> = Vec::new();
-        if network {
-            if CreateWellKnownSid(WinCapabilityInternetClientSid, std::ptr::null_mut(), internet.as_mut_ptr() as PSID, &mut size) == 0 {
-                return Err("can't make the network capability".into());
+        // SAFETY: the caller passes a valid AppContainer SID; every buffer handed
+        // to Windows below is live and sized for its call, and each handle is
+        // closed once.
+        unsafe {
+            // The internetClient capability, only when the network was granted.
+            let mut internet = [0u8; 68]; // SECURITY_MAX_SID_SIZE
+            let mut size = internet.len() as u32;
+            let mut caps: Vec<SID_AND_ATTRIBUTES> = Vec::new();
+            if network {
+                if CreateWellKnownSid(WinCapabilityInternetClientSid, std::ptr::null_mut(), internet.as_mut_ptr() as PSID, &mut size) == 0 {
+                    return Err("can't make the network capability".into());
+                }
+                caps.push(SID_AND_ATTRIBUTES { Sid: internet.as_mut_ptr() as PSID, Attributes: SE_GROUP_ENABLED as u32 });
             }
-            caps.push(SID_AND_ATTRIBUTES { Sid: internet.as_mut_ptr() as PSID, Attributes: SE_GROUP_ENABLED as u32 });
-        }
-        let mut security = SECURITY_CAPABILITIES {
-            AppContainerSid: sid,
-            Capabilities: if caps.is_empty() { std::ptr::null_mut() } else { caps.as_mut_ptr() },
-            CapabilityCount: caps.len() as u32,
-            Reserved: 0,
-        };
+            let mut security = SECURITY_CAPABILITIES {
+                AppContainerSid: sid,
+                Capabilities: if caps.is_empty() { std::ptr::null_mut() } else { caps.as_mut_ptr() },
+                CapabilityCount: caps.len() as u32,
+                Reserved: 0,
+            };
 
-        let mut list_size = 0usize;
-        InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut list_size);
-        let mut list_buf = vec![0u8; list_size];
-        let list = list_buf.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST;
-        if InitializeProcThreadAttributeList(list, 1, 0, &mut list_size) == 0 {
-            return Err("can't prepare the sandboxed process".into());
-        }
-        let ok = UpdateProcThreadAttribute(
-            list,
-            0,
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
-            &mut security as *mut _ as *const _,
-            std::mem::size_of::<SECURITY_CAPABILITIES>(),
-            std::ptr::null_mut(),
-            std::ptr::null(),
-        );
-        if ok == 0 {
+            let mut list_size = 0usize;
+            InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut list_size);
+            let mut list_buf = vec![0u8; list_size];
+            let list = list_buf.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST;
+            if InitializeProcThreadAttributeList(list, 1, 0, &mut list_size) == 0 {
+                return Err("can't prepare the sandboxed process".into());
+            }
+            let ok = UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
+                &mut security as *mut _ as *const _,
+                std::mem::size_of::<SECURITY_CAPABILITIES>(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            );
+            if ok == 0 {
+                DeleteProcThreadAttributeList(list);
+                return Err("can't put the process in its AppContainer".into());
+            }
+
+            let mut startup: STARTUPINFOEXW = std::mem::zeroed();
+            startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            // The host's pipes, as this launcher got them.
+            startup.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+            startup.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+            startup.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+            startup.lpAttributeList = list;
+
+            let mut command = super::command_line(entry, args).encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+            let mut info: PROCESS_INFORMATION = std::mem::zeroed();
+            let created = CreateProcessW(
+                std::ptr::null(),
+                command.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1, // inherit the std handles
+                EXTENDED_STARTUPINFO_PRESENT,
+                std::ptr::null(),
+                std::ptr::null(), // working directory: the launcher's
+                &startup.StartupInfo,
+                &mut info,
+            );
             DeleteProcThreadAttributeList(list);
-            return Err("can't put the process in its AppContainer".into());
+            if created == 0 {
+                return Err(format!("can't start {entry}: {}", std::io::Error::last_os_error()));
+            }
+            CloseHandle(info.hThread);
+            let process: HANDLE = info.hProcess;
+            let mut code = 1u32;
+            if WaitForSingleObject(process, INFINITE) == WAIT_OBJECT_0 {
+                GetExitCodeProcess(process, &mut code);
+            }
+            CloseHandle(process);
+            Ok(code)
         }
-
-        let mut startup: STARTUPINFOEXW = std::mem::zeroed();
-        startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
-        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        // The host's pipes, as this launcher got them.
-        startup.StartupInfo.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        startup.StartupInfo.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-        startup.StartupInfo.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-        startup.lpAttributeList = list;
-
-        let mut command = super::command_line(entry, args).encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        let mut info: PROCESS_INFORMATION = std::mem::zeroed();
-        let created = CreateProcessW(
-            std::ptr::null(),
-            command.as_mut_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            1, // inherit the std handles
-            EXTENDED_STARTUPINFO_PRESENT,
-            std::ptr::null(),
-            std::ptr::null(), // working directory: the launcher's
-            &startup.StartupInfo,
-            &mut info,
-        );
-        DeleteProcThreadAttributeList(list);
-        if created == 0 {
-            return Err(format!("can't start {entry}: {}", std::io::Error::last_os_error()));
-        }
-        CloseHandle(info.hThread);
-        let process: HANDLE = info.hProcess;
-        let mut code = 1u32;
-        if WaitForSingleObject(process, INFINITE) == WAIT_OBJECT_0 {
-            GetExitCodeProcess(process, &mut code);
-        }
-        CloseHandle(process);
-        Ok(code)
     }
 }
 
@@ -443,9 +456,9 @@ mod tests {
         let file = std::env::temp_dir().join(format!("korupsi-acgrants-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let (a, b) = (PathBuf::from("/ws"), PathBuf::from("/data"));
-        remember(&file, "korupsi.plugin.x", &[a.clone()]).unwrap();
+        remember(&file, "korupsi.plugin.x", std::slice::from_ref(&a)).unwrap();
         remember(&file, "korupsi.plugin.x", &[a.clone(), b.clone()]).unwrap();
-        remember(&file, "korupsi.plugin.y", &[b.clone()]).unwrap();
+        remember(&file, "korupsi.plugin.y", std::slice::from_ref(&b)).unwrap();
         assert_eq!(take(&file, "korupsi.plugin.x").unwrap(), vec![b.clone(), a], "each path once");
         assert!(take(&file, "korupsi.plugin.x").unwrap().is_empty(), "forgotten");
         assert_eq!(take(&file, "korupsi.plugin.y").unwrap(), vec![b]);

@@ -3,6 +3,7 @@
 //! and the default folder in a small JSON file, and owns the shell
 //! commands phones started (so they survive a phone reconnecting).
 
+use korupsi_sync::LockExt;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::net::{TcpListener, TcpStream};
@@ -109,7 +110,7 @@ pub(crate) struct Hub {
 
 impl Hub {
     pub fn token(&self) -> String {
-        self.token.lock().unwrap().clone()
+        self.token.locked().clone()
     }
 
     /// Checks a connection's `token` (a phone's own, or the shared one from
@@ -120,18 +121,18 @@ impl Hub {
     /// key, a QR code someone may have photographed; their wrong codes are
     /// counted, and code pairing pauses for them after too many.
     pub fn admit(&self, token: &str, pin: Option<&str>, fresh: bool, name: &str, remote: bool) -> Option<Admitted> {
-        let mut list = self.devices.lock().unwrap();
+        let mut list = self.devices.locked();
         let admitted = if let Some(d) = devices::find(&mut list, token) {
             d.last_seen = devices::now();
             Admitted { device: d.id.clone(), scope: d.scope, new_token: None }
         } else if remote {
             let pin = pin?;
             let now = std::time::Instant::now();
-            if !crate::relay::remote_pin_allowed(&mut self.remote_pin_failures.lock().unwrap(), now) {
+            if !crate::relay::remote_pin_allowed(&mut self.remote_pin_failures.locked(), now) {
                 return None;
             }
             if !self.code.consume(pin) {
-                self.remote_pin_failures.lock().unwrap().push(now);
+                self.remote_pin_failures.locked().push(now);
                 return None;
             }
             let (id, t) = devices::add(&mut list, name);
@@ -158,14 +159,13 @@ impl Hub {
     }
 
     pub fn relay_url(&self) -> Option<String> {
-        self.relay_url.lock().unwrap().clone()
+        self.relay_url.locked().clone()
     }
 
     pub fn devices(&self) -> Vec<DeviceInfo> {
         let connected: HashSet<String> = self.live_sessions().iter().map(|s| s.device()).collect();
         self.devices
-            .lock()
-            .unwrap()
+            .locked()
             .iter()
             .map(|d| DeviceInfo {
                 id: d.id.clone(),
@@ -183,12 +183,12 @@ impl Hub {
     /// (other phones that paired since keep their own tokens).
     pub fn revoke(&self, id: &str) {
         let snapshot = {
-            let mut list = self.devices.lock().unwrap();
+            let mut list = self.devices.locked();
             list.retain(|d| d.id != id);
             list.clone()
         };
         if id == devices::LEGACY {
-            *self.token.lock().unwrap() = new_token();
+            *self.token.locked() = new_token();
         }
         self.save_devices(snapshot);
         for s in self.live_sessions() {
@@ -200,7 +200,7 @@ impl Hub {
 
     pub fn set_scope(&self, id: &str, scope: Scope) {
         let snapshot = {
-            let mut list = self.devices.lock().unwrap();
+            let mut list = self.devices.locked();
             let Some(d) = list.iter_mut().find(|d| d.id == id) else { return };
             d.scope = scope;
             list.clone()
@@ -214,7 +214,7 @@ impl Hub {
     }
 
     fn live_sessions(&self) -> Vec<Arc<Session>> {
-        self.live.lock().unwrap().values().filter_map(Weak::upgrade).collect()
+        self.live.locked().values().filter_map(Weak::upgrade).collect()
     }
 
     /// Writes the device list (and the shared token, which `revoke` may
@@ -232,8 +232,8 @@ impl Hub {
 
     pub fn add_live(&self, session: &Arc<Session>, peer: &str) {
         let count = {
-            self.live.lock().unwrap().insert(session.id, Arc::downgrade(session));
-            let mut phones = self.phones.lock().unwrap();
+            self.live.locked().insert(session.id, Arc::downgrade(session));
+            let mut phones = self.phones.locked();
             phones.push((session.id, peer.to_owned()));
             phones.len()
         };
@@ -242,8 +242,8 @@ impl Hub {
 
     pub fn remove_live(&self, id: u64) {
         let (removed, count) = {
-            let removed = self.live.lock().unwrap().remove(&id).is_some();
-            let mut phones = self.phones.lock().unwrap();
+            let removed = self.live.locked().remove(&id).is_some();
+            let mut phones = self.phones.locked();
             phones.retain(|(i, _)| *i != id);
             (removed, phones.len())
         };
@@ -253,19 +253,19 @@ impl Hub {
     }
 
     pub fn set_desktop_handler(&self, handler: DesktopHandler) {
-        *self.desktop_handler.lock().unwrap() = Some(handler);
-        let count = self.phones.lock().unwrap().len();
+        *self.desktop_handler.locked() = Some(handler);
+        let count = self.phones.locked().len();
         if count > 0 {
             self.notify_desktop(DesktopCommand::PhoneCountChanged(count));
         }
     }
 
     pub fn has_desktop_handler(&self) -> bool {
-        self.desktop_handler.lock().unwrap().is_some()
+        self.desktop_handler.locked().is_some()
     }
 
     pub fn notify_desktop(&self, command: DesktopCommand) -> bool {
-        let handler = self.desktop_handler.lock().unwrap().clone();
+        let handler = self.desktop_handler.locked().clone();
         if let Some(handler) = handler {
             handler(command);
             true
@@ -277,8 +277,7 @@ impl Hub {
     pub fn desktop_snapshot_for(&self, cwd: &Path) -> Option<DesktopWorkspaceSnapshot> {
         let target = canonical_workspace(cwd);
         self.desktop_windows
-            .lock()
-            .unwrap()
+            .locked()
             .values()
             .find(|snap| snap.workspace == target)
             .cloned()
@@ -287,8 +286,7 @@ impl Hub {
     pub fn desktop_live_chat(&self, cwd: &Path, session_id: &str) -> Option<DesktopLiveChat> {
         let target = canonical_workspace(cwd);
         self.desktop_windows
-            .lock()
-            .unwrap()
+            .locked()
             .values()
             .filter(|snap| snap.workspace == target)
             .find_map(|snap| snap.find_live_chat(session_id).cloned())
@@ -297,8 +295,7 @@ impl Hub {
     pub fn desktop_workspaces(&self) -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = self
             .desktop_windows
-            .lock()
-            .unwrap()
+            .locked()
             .values()
             .map(|snap| snap.workspace.clone())
             .collect();
@@ -309,13 +306,13 @@ impl Hub {
 
     pub fn update_desktop_state(&self, window_id: u32, snapshot: DesktopWorkspaceSnapshot) {
         let prev = {
-            let mut windows = self.desktop_windows.lock().unwrap();
+            let mut windows = self.desktop_windows.locked();
             windows.insert(window_id, snapshot.clone())
         };
         if prev.as_ref() == Some(&snapshot) {
             return;
         }
-        let live: Vec<Arc<Session>> = self.live.lock().unwrap().values().filter_map(Weak::upgrade).collect();
+        let live: Vec<Arc<Session>> = self.live.locked().values().filter_map(Weak::upgrade).collect();
         // Before sessions see the update, so a foreground phone still counts as watching.
         self.push_followed_transitions(prev.as_ref(), &snapshot, &live);
         for session in &live {
@@ -325,7 +322,7 @@ impl Hub {
 
     /// Remembers that a phone opened this desktop chat (see `followed_chats`).
     pub fn follow_chat(&self, id: &str) {
-        self.followed_chats.lock().unwrap().insert(id.to_owned());
+        self.followed_chats.locked().insert(id.to_owned());
     }
 
     /// Pushes "answer ready" / "approval needed" for followed chats that just
@@ -333,7 +330,7 @@ impl Hub {
     fn push_followed_transitions(&self, prev: Option<&DesktopWorkspaceSnapshot>, snapshot: &DesktopWorkspaceSnapshot, live: &[Arc<Session>]) {
         let Some(prev) = prev else { return };
         let changed: Vec<(DesktopLiveChat, bool, bool)> = {
-            let mut followed = self.followed_chats.lock().unwrap();
+            let mut followed = self.followed_chats.locked();
             let mut out = Vec::new();
             for chat in snapshot.live_chats.values() {
                 let promoted = chat.promoted_from.as_deref().filter(|from| followed.contains(*from));
@@ -397,9 +394,9 @@ impl Hub {
     }
 
     pub fn remove_desktop_window(&self, window_id: u32) {
-        let removed = self.desktop_windows.lock().unwrap().remove(&window_id);
+        let removed = self.desktop_windows.locked().remove(&window_id);
         let Some(removed) = removed else { return };
-        let live: Vec<Arc<Session>> = self.live.lock().unwrap().values().filter_map(Weak::upgrade).collect();
+        let live: Vec<Arc<Session>> = self.live.locked().values().filter_map(Weak::upgrade).collect();
         for session in live {
             session.on_desktop_closed(&removed.workspace);
         }
@@ -419,14 +416,14 @@ impl Hub {
     }
 
     pub fn current_theme(&self) -> Option<Value> {
-        self.theme.lock().unwrap().clone()
+        self.theme.locked().clone()
     }
 
     pub fn set_theme(&self, mut theme: Value) {
         if let Some(obj) = theme.as_object_mut() {
             obj.insert("type".into(), json!("theme"));
         }
-        *self.theme.lock().unwrap() = Some(theme.clone());
+        *self.theme.locked() = Some(theme.clone());
         self.broadcast(theme);
     }
 
@@ -436,7 +433,7 @@ impl Hub {
             return;
         }
         let targets = {
-            let mut targets = self.push_targets.lock().unwrap();
+            let mut targets = self.push_targets.locked();
             match targets.iter_mut().find(|t| t.token == trimmed) {
                 Some(existing) if existing.privacy_mode == privacy_mode => return,
                 Some(existing) => existing.privacy_mode = privacy_mode,
@@ -454,7 +451,7 @@ impl Hub {
     }
 
     pub fn push_targets_snapshot(&self) -> Vec<PushTarget> {
-        self.push_targets.lock().unwrap().clone()
+        self.push_targets.locked().clone()
     }
 
     /// Sends a lock-screen Expo Push notification directly to registered paired phones.
@@ -522,7 +519,7 @@ impl Hub {
                 return;
             }
         };
-        self.runs.lock().unwrap().insert(id.to_owned(), Run { pid: child.id(), command: command.to_owned(), output: String::new() });
+        self.runs.locked().insert(id.to_owned(), Run { pid: child.id(), command: command.to_owned(), output: String::new() });
         let readers: Vec<_> = [
             child.stdout.take().map(|s| (Box::new(s) as Box<dyn Read + Send>, "stdout")),
             child.stderr.take().map(|s| (Box::new(s) as Box<dyn Read + Send>, "stderr")),
@@ -551,7 +548,7 @@ impl Hub {
                 let _ = r.join();
             }
             let status = child.wait().ok();
-            hub.runs.lock().unwrap().remove(&id);
+            hub.runs.locked().remove(&id);
             let (code, signal) = exit_of(status);
             hub.broadcast_shell(json!({ "type": "execExit", "id": id, "code": code, "signal": signal }));
         });
@@ -559,8 +556,9 @@ impl Hub {
 
     /// Ctrl-C for a command (stops it and what it started on Windows).
     pub fn kill_run(&self, id: &str) {
-        let Some(pid) = self.runs.lock().unwrap().get(id).map(|r| r.pid) else { return };
+        let Some(pid) = self.runs.locked().get(id).map(|r| r.pid) else { return };
         #[cfg(unix)]
+        // SAFETY: `kill` takes no pointers; a stale pid just fails.
         unsafe {
             libc::kill(pid as i32, libc::SIGINT);
         }
@@ -571,8 +569,9 @@ impl Hub {
     }
 
     fn stop_all_runs(&self) {
-        for run in self.runs.lock().unwrap().values() {
+        for run in self.runs.locked().values() {
             #[cfg(unix)]
+            // SAFETY: `kill` takes no pointers; a stale pid just fails.
             unsafe {
                 libc::kill(run.pid as i32, libc::SIGTERM);
             }
@@ -653,7 +652,7 @@ impl Bridge {
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().unwrap().clone()
+        self.status.locked().clone()
     }
 
     pub fn code(&self) -> &PairingCode {
@@ -666,13 +665,13 @@ impl Bridge {
 
     /// Phones connected now (their addresses).
     pub fn phones(&self) -> Vec<String> {
-        self.hub.phones.lock().unwrap().iter().map(|(_, a)| a.clone()).collect()
+        self.hub.phones.locked().iter().map(|(_, a)| a.clone()).collect()
     }
 
     /// Paired phones, newest first.
     pub fn devices(&self) -> Vec<DeviceInfo> {
         let mut list = self.hub.devices();
-        list.sort_by(|a, b| b.paired_at.cmp(&a.paired_at));
+        list.sort_by_key(|d| std::cmp::Reverse(d.paired_at));
         list
     }
 
@@ -686,7 +685,7 @@ impl Bridge {
 
     /// The relay set up (on or not).
     pub fn relay_config(&self) -> Option<RelayConfig> {
-        self.relay_config.lock().unwrap().clone()
+        self.relay_config.locked().clone()
     }
 
     pub fn relay_status(&self) -> RelayStatus {
@@ -698,11 +697,11 @@ impl Bridge {
         if let Some(c) = &config {
             c.check()?;
         }
-        *self.relay_config.lock().unwrap() = config;
+        *self.relay_config.locked() = config;
         self.save();
         self.relay.stop();
         self.hub.relay_on.store(false, Ordering::SeqCst);
-        *self.hub.relay_url.lock().unwrap() = None;
+        *self.hub.relay_url.locked() = None;
         if self.status() == Status::Listening {
             self.start_relay();
         }
@@ -712,7 +711,7 @@ impl Bridge {
     fn start_relay(&self) {
         if let Some(c) = self.relay_config() {
             self.hub.relay_on.store(true, Ordering::SeqCst);
-            *self.hub.relay_url.lock().unwrap() = Some(c.phone_url());
+            *self.hub.relay_url.locked() = Some(c.phone_url());
             self.relay.start(c, self.port());
         }
     }
@@ -723,11 +722,11 @@ impl Bridge {
     }
 
     pub fn folder(&self) -> PathBuf {
-        self.folder.lock().unwrap().clone()
+        self.folder.locked().clone()
     }
 
     pub fn set_folder(&self, path: PathBuf) {
-        *self.folder.lock().unwrap() = path;
+        *self.folder.locked() = path;
         self.save();
     }
 
@@ -775,7 +774,7 @@ impl Bridge {
     }
 
     pub fn start(&self) {
-        let mut stop_slot = self.stop.lock().unwrap();
+        let mut stop_slot = self.stop.locked();
         if stop_slot.is_some() {
             return;
         }
@@ -798,14 +797,14 @@ impl Bridge {
             }
         }
         let Some((listener, port)) = found else {
-            *self.status.lock().unwrap() = Status::Failed(last_error.unwrap_or_default());
+            *self.status.locked() = Status::Failed(last_error.unwrap_or_default());
             return;
         };
         self.hub.port.store(port, Ordering::SeqCst);
         let _ = listener.set_nonblocking(true);
         let stop = Arc::new(AtomicBool::new(false));
         *stop_slot = Some(stop.clone());
-        *self.status.lock().unwrap() = Status::Listening;
+        *self.status.locked() = Status::Listening;
         drop(stop_slot);
         self.start_relay();
         self.watch_widgets(stop.clone());
@@ -848,24 +847,24 @@ impl Bridge {
     pub fn stop(&self) {
         self.relay.stop();
         self.hub.relay_on.store(false, Ordering::SeqCst);
-        *self.hub.relay_url.lock().unwrap() = None;
-        if let Some(stop) = self.stop.lock().unwrap().take() {
+        *self.hub.relay_url.locked() = None;
+        if let Some(stop) = self.stop.locked().take() {
             stop.store(true, Ordering::SeqCst);
         }
-        for s in self.sessions.lock().unwrap().drain(..).filter_map(|w| w.upgrade()) {
+        for s in self.sessions.locked().drain(..).filter_map(|w| w.upgrade()) {
             s.close();
         }
         self.hub.stop_all_runs();
-        *self.status.lock().unwrap() = Status::Stopped;
+        *self.status.locked() = Status::Stopped;
     }
 
     /// Forgets every paired phone: new token, new code.
     pub fn reset_pairing(&self) {
-        let was_running = self.stop.lock().unwrap().is_some();
+        let was_running = self.stop.locked().is_some();
         self.stop();
-        *self.hub.token.lock().unwrap() = new_token();
-        self.hub.push_targets.lock().unwrap().clear();
-        self.hub.devices.lock().unwrap().clear();
+        *self.hub.token.locked() = new_token();
+        self.hub.push_targets.locked().clear();
+        self.hub.devices.locked().clear();
         let mut saved = self.saved();
         saved.token = None;
         saved.push_targets.clear();
@@ -886,7 +885,7 @@ impl Bridge {
             token: Some(self.token()),
             folder: Some(self.folder()),
             push_targets: self.hub.push_targets_snapshot(),
-            devices: self.hub.devices.lock().unwrap().clone(),
+            devices: self.hub.devices.locked().clone(),
             relay: self.relay_config(),
         });
     }
@@ -916,7 +915,7 @@ fn accept(stream: TcpStream, peer: String, id: u64, hub: &Arc<Hub>, folder: Path
     let Ok(reader) = stream.try_clone() else { return };
     let session = Session::new(id, peer, stream, hub.clone(), folder);
     {
-        let mut list = sessions.lock().unwrap();
+        let mut list = sessions.locked();
         list.retain(|w| w.strong_count() > 0);
         list.push(Arc::downgrade(&session));
     }

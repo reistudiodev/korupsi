@@ -8,7 +8,7 @@
 pub struct GitCommand {
     pub id: &'static str,
     /// Only the tests read it: app.slint writes the menus out by hand.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(test), expect(dead_code, reason = "only the tests read the menu name"))]
     pub menu: &'static str,
     pub title: &'static str,
 }

@@ -6,6 +6,7 @@
 //! (a token, or its sign-in files) in the Keychain for every later
 //! container.
 
+use korupsi_sync::LockExt;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -257,7 +258,7 @@ fn sign_in(app: &AppWindow, id: &str) {
     let before = Arc::new(Mutex::new(None));
     if matches!(engine.sign_in, Some(SignIn::Files { .. })) {
         let (target, before, id) = (target.clone(), before.clone(), id.to_owned());
-        std::thread::spawn(move || *before.lock().unwrap() = Some(accounts::sign_in_files(&target, &id)));
+        std::thread::spawn(move || *before.locked() = Some(accounts::sign_in_files(&target, &id)));
     }
     let timer = slint::Timer::default();
     let weak = app.as_weak();
@@ -327,26 +328,26 @@ fn poll(app: &AppWindow) {
         let found = match engine.and_then(|e| e.sign_in) {
             Some(SignIn::Token { prefix, .. }) => accounts::find_token(&text, prefix),
             _ => {
-                if !*run.looking.lock().unwrap() && run.before.lock().unwrap().is_some() {
-                    *run.looking.lock().unwrap() = true;
+                if !*run.looking.locked() && run.before.locked().is_some() {
+                    *run.looking.locked() = true;
                     let (target, id, before, found, looking) = (run.target.clone(), run.engine.clone(), run.before.clone(), run.found.clone(), run.looking.clone());
                     std::thread::spawn(move || {
                         let now = accounts::sign_in_files(&target, &id);
-                        if before.lock().unwrap().as_ref().is_some_and(|b| *b != now) {
+                        if before.locked().as_ref().is_some_and(|b| *b != now) {
                             // Give it a moment to finish writing.
                             std::thread::sleep(Duration::from_millis(800));
-                            *found.lock().unwrap() = accounts::harvest(&target, &id, "");
+                            *found.locked() = accounts::harvest(&target, &id, "");
                         }
-                        *looking.lock().unwrap() = false;
+                        *looking.locked() = false;
                     });
                 }
-                run.found.lock().unwrap().take()
+                run.found.locked().take()
             }
         };
         let exited = terminal::info(run.term).is_some_and(|i| i.exited);
         if let Some(credential) = found {
             Next::Done(run.engine.clone(), credential)
-        } else if exited && !*run.looking.lock().unwrap() {
+        } else if exited && !*run.looking.locked() {
             Next::Failed(run.engine.clone(), format!("The sign-in ended before it finished.{}", if run.screen.is_empty() { String::new() } else { format!("\n{}", run.screen) }))
         } else if run.started.elapsed() > SIGN_IN_TIMEOUT {
             Next::Failed(run.engine.clone(), "The sign-in took too long. Try again.".into())

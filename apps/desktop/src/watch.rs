@@ -12,6 +12,7 @@
 //! all, new folders are added as they appear, and running out of budget
 //! leaves the rest watched (`limited`).
 
+use korupsi_sync::LockExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -58,7 +59,7 @@ impl Watcher {
             if matches!(event.kind, EventKind::Access(_)) {
                 return;
             }
-            let mut p = sink.lock().unwrap();
+            let mut p = sink.locked();
             for path in &event.paths {
                 match classify(&base, path) {
                     Some(Kind::Files) => p.changes.files = true,
@@ -92,13 +93,13 @@ impl Watcher {
     /// What changed, once the folder has been quiet for a moment; None
     /// while nothing did or events are still coming in.
     pub fn take(&mut self) -> Option<Changes> {
-        let new_dirs = std::mem::take(&mut self.pending.lock().unwrap().new_dirs);
+        let new_dirs = std::mem::take(&mut self.pending.locked().new_dirs);
         for dir in new_dirs {
             if !self.limited {
                 self.limited = add_tree(&mut self.inner, &dir);
             }
         }
-        let mut p = self.pending.lock().unwrap();
+        let mut p = self.pending.locked();
         if p.last.is_none_or(|at| at.elapsed() < QUIET) {
             return None;
         }
