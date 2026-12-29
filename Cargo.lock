@@ -1488,6 +1488,7 @@ dependencies = [
  "alacritty_terminal",
  "ignore",
  "imara-diff",
+ "korupsi-sync",
  "libc",
  "regex",
  "ropey",
@@ -3115,10 +3116,12 @@ dependencies = [
 name = "korupsi-dap"
 version = "0.1.1"
 dependencies = [
+ "korupsi-sync",
  "libc",
  "regex",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3140,6 +3143,7 @@ dependencies = [
  "korupsi-lsp",
  "korupsi-phone",
  "korupsi-plugin-client",
+ "korupsi-sync",
  "korupsi_plugin_sdk",
  "lucide-slint",
  "memmap2",
@@ -3179,6 +3183,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "korupsi-net-bridge",
+ "korupsi-sync",
  "korupsi_plugin_sdk",
  "serde",
  "serde_json",
@@ -3192,9 +3197,11 @@ name = "korupsi-lsp"
 version = "0.1.1"
 dependencies = [
  "korupsi-dap",
+ "korupsi-sync",
  "ropey",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3207,6 +3214,7 @@ version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
+ "korupsi-sync",
  "libc",
  "serde",
  "serde_json",
@@ -3219,12 +3227,17 @@ name = "korupsi-plugin-client"
 version = "0.1.1"
 dependencies = [
  "editor_core",
+ "korupsi-sync",
  "serde",
  "serde_json",
  "sha2",
  "trash",
  "zip",
 ]
+
+[[package]]
+name = "korupsi-sync"
+version = "0.1.1"
 
 [[package]]
 name = "korupsi-vault"
@@ -3236,6 +3249,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3246,6 +3260,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "trash",
 ]
 

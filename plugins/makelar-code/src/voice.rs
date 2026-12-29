@@ -125,7 +125,7 @@ impl Default for Config {
 /// `makelarCode.voice.<key>`: flat, or nested.
 fn key<'a>(value: &'a Value, k: &str) -> Option<&'a Value> {
     value
-        .get(&format!("makelarCode.voice.{k}"))
+        .get(format!("makelarCode.voice.{k}"))
         .or_else(|| value.get("makelarCode.voice").and_then(|n| n.get(k)))
         .or_else(|| value.get("makelarCode").and_then(|n| n.get("voice")).and_then(|n| n.get(k)))
 }
@@ -400,7 +400,7 @@ pub fn speak_text(text: &str) -> Result<std::process::Child, String> {
     let clean: String = text.chars().take(4000).collect();
     #[cfg(target_os = "macos")]
     {
-        return std::process::Command::new("say").arg(&clean).spawn().map_err(|e| e.to_string());
+        std::process::Command::new("say").arg(&clean).spawn().map_err(|e| e.to_string())
     }
     #[cfg(target_os = "linux")]
     {

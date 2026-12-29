@@ -187,11 +187,14 @@ pub fn restore_files(target: &ContainerTarget, id: &str) -> Result<(), String> {
     out.success().then_some(()).ok_or_else(|| out.stderr_lossy())
 }
 
+/// A command to run: (program, args, environment).
+pub type CommandSpec = (String, Vec<String>, Vec<(String, String)>);
+
 /// `id`'s sign-in, run inside `target` on a terminal of its own (it draws
 /// a terminal UI): the program, its arguments and their environment, for a
 /// PTY on this Mac. `None` when it only takes a key.
 #[must_use]
-pub fn sign_in_command(target: &ContainerTarget, id: &str) -> Option<(String, Vec<String>, Vec<(String, String)>)> {
+pub fn sign_in_command(target: &ContainerTarget, id: &str) -> Option<CommandSpec> {
     let engine = iso_engine(id)?;
     let args = engine.sign_in_args?;
     let mut cmd = Command::new(engine.program);

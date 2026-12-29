@@ -27,3 +27,6 @@ antigravity = { path = "../../antigravity" }
 # Attached images scaled down where macOS's `sips` isn't (image.rs).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+
+[lints]
+workspace = true

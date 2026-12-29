@@ -13,6 +13,7 @@ pub mod installer;
 mod manifest;
 pub mod permissions;
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
@@ -112,7 +113,7 @@ impl HostClient {
     }
 
     pub fn status(&self, instance: &str) -> Option<Status> {
-        self.statuses.lock().unwrap().get(instance).cloned()
+        self.statuses.locked().get(instance).cloned()
     }
 
     pub fn is_running(&self, instance: &str) -> bool {
@@ -159,19 +160,19 @@ impl HostClient {
     /// Closing stdin makes the host stop every plugin and exit; this waits
     /// for it.
     pub fn shutdown(&self) {
-        if let Some(Running { mut child, tx }) = self.host.lock().unwrap().take() {
+        if let Some(Running { mut child, tx }) = self.host.locked().take() {
             drop(tx);
             let _ = child.wait();
         }
     }
 
     fn send(&self, message: Value) -> Result<(), String> {
-        let mut host = self.host.lock().unwrap();
+        let mut host = self.host.locked();
         let alive = host.as_mut().is_some_and(|h| h.child.try_wait().ok().flatten().is_none());
         if !alive {
             *host = Some(self.start()?);
         }
-        host.as_ref().unwrap().tx.send(message.to_string()).map_err(|_| "plugin-host stopped".to_string())
+        host.as_ref().ok_or("plugin-host stopped")?.tx.send(message.to_string()).map_err(|_| "plugin-host stopped".to_string())
     }
 
     fn start(&self) -> Result<Running, String> {
@@ -213,7 +214,7 @@ impl HostClient {
                     }
                 }
                 // Every plugin went down with the host.
-                let mut st = statuses.lock().unwrap();
+                let mut st = statuses.locked();
                 let running: Vec<String> =
                     st.iter().filter(|(_, s)| matches!(s, Status::Running { .. })).map(|(n, _)| n.clone()).collect();
                 for name in running {
@@ -237,7 +238,7 @@ impl Drop for HostClient {
 fn parse(msg: &Value, statuses: &Mutex<HashMap<String, Status>>) -> Option<Event> {
     let plugin = msg["plugin"].as_str().map(str::to_owned);
     let set = |name: &str, status: Status| {
-        statuses.lock().unwrap().insert(name.to_owned(), status.clone());
+        statuses.locked().insert(name.to_owned(), status.clone());
         Some(Event::Status { plugin: name.to_owned(), status })
     };
     match msg["type"].as_str()? {
@@ -253,7 +254,7 @@ fn parse(msg: &Value, statuses: &Mutex<HashMap<String, Status>>) -> Option<Event
             if let Some(name) = &plugin {
                 // A stopped plugin stays reported as stopped; only spawn
                 // failures replace its status.
-                let mut st = statuses.lock().unwrap();
+                let mut st = statuses.locked();
                 if !matches!(st.get(name), Some(Status::Running { .. } | Status::Exited { .. })) {
                     st.insert(name.clone(), Status::Failed { message: message.clone() });
                 }
@@ -304,14 +305,14 @@ mod tests {
         let ev = |v: Value| parse(&v, &statuses);
         assert_eq!(ev(json!({"type": "host:ready", "version": "1"})), Some(Event::Ready { version: "1".into() }));
         ev(json!({"type": "plugin:spawned", "plugin": "a", "pid": 7}));
-        assert_eq!(statuses.lock().unwrap()["a"], Status::Running { pid: 7 });
+        assert_eq!(statuses.locked()["a"], Status::Running { pid: 7 });
         // An error about a running plugin doesn't hide that it runs.
         ev(json!({"type": "error", "plugin": "a", "message": "x"}));
-        assert_eq!(statuses.lock().unwrap()["a"], Status::Running { pid: 7 });
+        assert_eq!(statuses.locked()["a"], Status::Running { pid: 7 });
         ev(json!({"type": "error", "plugin": "b", "message": "no binary"}));
-        assert_eq!(statuses.lock().unwrap()["b"], Status::Failed { message: "no binary".into() });
+        assert_eq!(statuses.locked()["b"], Status::Failed { message: "no binary".into() });
         ev(json!({"type": "plugin:exited", "plugin": "a", "reason": "user"}));
-        assert_eq!(statuses.lock().unwrap()["a"], Status::Exited { reason: "user".into() });
+        assert_eq!(statuses.locked()["a"], Status::Exited { reason: "user".into() });
         assert!(matches!(
             ev(json!({"type": "plugin:message", "plugin": "a", "payload": {"method": "ui:render"}})),
             Some(Event::Message { .. })

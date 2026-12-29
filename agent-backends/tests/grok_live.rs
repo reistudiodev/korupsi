@@ -1,5 +1,6 @@
 // Unix only: drives fake tools written as shell scripts.
 #![cfg(unix)]
+#![expect(clippy::unwrap_used, reason = "integration test: a failed step fails the test")]
 
 //! The real `grok` binary against a scripted model on localhost: no key, no
 //! network, no cost. What a transcript can't prove lives here: that the
@@ -153,14 +154,16 @@ fn start(program: &Path, root: &Path, model: Arc<Model>, port: u16, approval: &s
 
 fn start_with(program: &Path, root: &Path, model: Arc<Model>, port: u16, approval: &str, setup: Setup) -> Run {
     let resume = setup.resume;
-    let mut s = Settings::default();
-    s.provider = "custom".into();
-    s.api_type = Some("openai".into());
-    s.base_url = Some(format!("http://127.0.0.1:{port}/v1"));
-    s.model = setup.model.unwrap_or("mock-1").into();
-    s.thinking = setup.thinking.unwrap_or("off").into();
-    s.approval = approval.into();
-    s.env = vec![("HOME".into(), root.join("home").to_string_lossy().into_owned()), ("XAI_API_KEY".into(), "must-not-arrive".into())];
+    let s = Settings {
+        provider: "custom".into(),
+        api_type: Some("openai".into()),
+        base_url: Some(format!("http://127.0.0.1:{port}/v1")),
+        model: setup.model.unwrap_or("mock-1").into(),
+        thinking: setup.thinking.unwrap_or("off").into(),
+        approval: approval.into(),
+        env: vec![("HOME".into(), root.join("home").to_string_lossy().into_owned()), ("XAI_API_KEY".into(), "must-not-arrive".into())],
+        ..Settings::default()
+    };
     let (home, config) = grok::write_home(&root.join("data"), &s, &setup.home).unwrap();
     let workspace = root.join("ws");
     let install = agent_backends::pi::Install { program: program.to_path_buf(), prefix: Vec::new(), path_env: Some("/usr/bin:/bin".into()) };

@@ -443,7 +443,9 @@ fn park(store: &Store, bot: &mut BotConfig) -> Result<(), String> {
     let live = transcript_path(store, &bot.id);
     if live.exists() {
         let parked = parked_path(store, &bot.id, &id);
-        fs::create_dir_all(parked.parent().unwrap()).map_err(|e| e.to_string())?;
+        if let Some(dir) = parked.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
         fs::rename(&live, &parked).map_err(|e| format!("Couldn't put the thread away: {e}"))?;
     }
     Ok(())

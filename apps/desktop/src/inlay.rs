@@ -4,6 +4,7 @@
 //! out there: away from their argument they read as noise. Asked for the
 //! whole file once per text version, a beat after typing stops.
 
+use korupsi_sync::LockExt;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ window_local! {
 /// they were last asked for. `file`: (path, buffer, text).
 pub fn update(app: &AppWindow, state: &Rc<RefCell<State>>, file: Option<(PathBuf, BufferId, Rope)>) {
     let Some((path, id, rope)) = file.filter(|_| ENABLED.get()) else { return };
-    let version = editor_core::manager::global().lock().unwrap().version(id);
+    let version = editor_core::manager::global().locked().version(id);
     let ask = HINTS.with(|h| {
         let mut h = h.borrow_mut();
         let entry = h.entry(path.clone()).or_default();

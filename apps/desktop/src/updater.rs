@@ -158,7 +158,7 @@ pub fn open_downloaded(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         Command::new("open").arg(path).spawn().map_err(|e| e.to_string())?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(windows)]
     {

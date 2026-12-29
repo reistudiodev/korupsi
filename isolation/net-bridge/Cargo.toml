@@ -10,3 +10,6 @@ publish = false
 [[bin]]
 name = "korupsi-net-bridge"
 path = "src/bin/korupsi-net-bridge.rs"
+
+[lints]
+workspace = true

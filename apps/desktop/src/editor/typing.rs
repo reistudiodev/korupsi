@@ -385,7 +385,7 @@ impl Editor {
 
     /// The status bar's file facts after Ln/Col: "(12 selected)", the
     /// indentation, encoding, line breaks and language.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn status_info(&self) -> String {
         let rope = self.rope();
         let mut parts = Vec::new();

@@ -23,6 +23,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+/// Requests waiting for their response, by JSON-RPC id.
+type Pending = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExtensionManifest {
@@ -55,7 +58,7 @@ pub struct ExtensionEventResult {
 struct ExtProc {
     child: Mutex<Child>,
     stdin: Mutex<ChildStdin>,
-    pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>>,
+    pending: Pending,
     next_id: AtomicU64,
 }
 
@@ -71,7 +74,7 @@ impl ExtProc {
         let mut child = cmd.spawn().map_err(|e| format!("spawn extension `{}`: {e}", manifest.name))?;
         let stdin = child.stdin.take().ok_or("extension has no stdin")?;
         let stdout = child.stdout.take().ok_or("extension has no stdout")?;
-        let pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Result<Value, String>>>>> = Arc::new(Mutex::new(HashMap::new()));
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let reader_pending = Arc::clone(&pending);
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -395,11 +398,12 @@ fn start_extension(manifest: ExtensionManifest, dir: &Path) -> LoadedExt {
     }
 }
 
+// The extension is a shell script.
 #[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn loads_extension_calls_custom_tool_middleware_sandbox_and_compactor() {
         let root = std::env::temp_dir().join(format!("makelar-ext-test-{}", std::process::id()));

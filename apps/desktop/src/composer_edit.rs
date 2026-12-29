@@ -59,7 +59,7 @@ pub fn newline(text: &str, cursor: usize) -> Option<Edit> {
     }
     let line = &text[start..end];
     // An opening fence: the closing one comes with it.
-    if line.trim_start().starts_with("```") && text[..start].matches("```").count() % 2 == 0 && !text[end..].contains("```") {
+    if line.trim_start().starts_with("```") && text[..start].matches("```").count().is_multiple_of(2) && !text[end..].contains("```") {
         let indent = &line[..line.len() - line.trim_start().len()];
         let insert = format!("\n{indent}\n{indent}```");
         return Some(Edit { text: format!("{}{insert}{}", &text[..cursor], &text[cursor..]), cursor: cursor + 1 + indent.len() });

@@ -14,6 +14,9 @@ use crate::agent::kind::EngineKind;
 use crate::state::{Change, State};
 use crate::{lock, value, ClaudePanel};
 
+/// An agent's saved sessions: None while asked, then the list or an error.
+pub type SessionList = Option<Result<Vec<AcpSessionInfo>, String>>;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RegistryPage {
     /// The registry's list (the one kept last time while it downloads).
@@ -27,7 +30,7 @@ pub struct RegistryPage {
     pub message: Option<(String, bool)>,
     /// An ACP engine's sessions: (its engine id, its label, the list, or
     /// None while it's asked).
-    pub sessions: Option<(String, String, Option<Result<Vec<AcpSessionInfo>, String>>)>,
+    pub sessions: Option<(String, String, SessionList)>,
 }
 
 impl RegistryPage {
@@ -142,9 +145,8 @@ impl ClaudePanel {
             (s.data_dir.clone(), s.workspace.clone())
         };
         std::thread::spawn(move || {
-            let result = acp_registry::install(&agent).map(|installed| {
-                agent_runtime::acp::register(&installed);
-                installed
+            let result = acp_registry::install(&agent).inspect(|installed| {
+                agent_runtime::acp::register(installed);
             });
             if let Some(page) = &mut lock(&state).acp_registry {
                 page.busy = None;

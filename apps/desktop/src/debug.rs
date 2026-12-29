@@ -5,6 +5,7 @@
 //! the debug console. No UI here: the session works on its own threads and
 //! the window reads `Session::snapshot` when `version` moves.
 
+use korupsi_sync::LockExt;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -253,7 +254,7 @@ fn cargo_build(spec: &Value, cwd: &Path, env: &HashMap<String, String>, output: 
         .filter(|m| want_name.is_none_or(|n| m["target"]["name"] == n))
         .filter(|m| want_kind.is_none_or(|k| m["target"]["kind"].as_array().is_some_and(|ks| ks.iter().any(|x| x == k))))
         .filter_map(|m| m["executable"].as_str().map(str::to_owned))
-        .last()
+        .next_back()
         .ok_or_else(|| "cargo built no executable to debug (check `cargo.filter`).".into())
 }
 
@@ -379,7 +380,7 @@ impl Session {
             }
         };
         let pre = Arc::new(PreLaunch::new(plan.env.clone(), out.clone()));
-        *self.pre.lock().unwrap() = Some(pre.clone());
+        *self.pre.locked() = Some(pre.clone());
         if !plan.steps.is_empty() {
             pre.run(&plan.steps).map_err(|e| e.to_string())?;
         }
@@ -397,7 +398,7 @@ impl Session {
                 s.on_event(event);
             }
         })?);
-        *self.client.lock().unwrap() = Some(client.clone());
+        *self.client.locked() = Some(client.clone());
         let capabilities = client
             .begin(
                 "initialize",
@@ -412,11 +413,11 @@ impl Session {
         // The launch answer may only come after configurationDone (debugpy).
         let launch = client.begin(if plan.attach { "attach" } else { "launch" }, Value::Object(plan.arguments));
         {
-            let data = self.data.lock().unwrap();
-            let (data, timeout) = self.ready.wait_timeout_while(data, Duration::from_secs(60), |d| !d.initialized && d.phase != Phase::Ended).unwrap();
+            let data = self.data.locked();
+            let (data, timeout) = self.ready.wait_timeout_while(data, Duration::from_secs(60), |d| !d.initialized && d.phase != Phase::Ended).unwrap_or_else(std::sync::PoisonError::into_inner);
             if timeout.timed_out() && !data.initialized {
                 drop(data);
-                return Err(launch.wait_timeout(Duration::from_millis(200)).err().unwrap_or_else(|| "The debug adapter didn't get ready in 60 seconds.".into()));
+                return Err(launch.wait_timeout(Duration::from_millis(200)).err().map_or_else(|| "The debug adapter didn't get ready in 60 seconds.".into(), String::from));
             }
         }
         for (args, ids) in breakpoints {
@@ -455,11 +456,11 @@ impl Session {
     }
 
     fn client(&self) -> Option<Arc<DapClient>> {
-        self.client.lock().unwrap().clone()
+        self.client.locked().clone()
     }
 
     fn update(&self, f: impl FnOnce(&mut Data)) {
-        let mut d = self.data.lock().unwrap();
+        let mut d = self.data.locked();
         f(&mut d);
         d.version += 1;
         self.ready.notify_all();
@@ -555,7 +556,7 @@ impl Session {
             .iter()
             .filter_map(|t| t["id"].as_i64())
             .collect();
-        let thread = self.data.lock().unwrap().thread.or(threads.first().copied());
+        let thread = self.data.locked().thread.or(threads.first().copied());
         let Some(thread) = thread else { return };
         let frames = self.frames(&c, thread);
         let top = frames.iter().find(|f| f.path.is_some()).or(frames.first()).cloned();
@@ -628,7 +629,7 @@ impl Session {
     /// A frame of the call stack was picked: its variables, its line.
     pub fn select_frame(self: &Arc<Self>, id: i64) {
         let Some(c) = self.client() else { return };
-        let Some(frame) = self.data.lock().unwrap().frames.iter().find(|f| f.id == id).cloned() else { return };
+        let Some(frame) = self.data.locked().frames.iter().find(|f| f.id == id).cloned() else { return };
         let s = self.clone();
         std::thread::spawn(move || s.select_frame_now(&c, &frame));
     }
@@ -637,7 +638,7 @@ impl Session {
     pub fn toggle_variable(self: &Arc<Self>, key: &str) {
         let Some(reference) = self.reference_of(key) else { return };
         let open = {
-            let mut d = self.data.lock().unwrap();
+            let mut d = self.data.locked();
             let open = d.expanded.insert(key.to_owned());
             if !open {
                 d.expanded.remove(key);
@@ -658,7 +659,7 @@ impl Session {
     }
 
     fn reference_of(&self, key: &str) -> Option<i64> {
-        let d = self.data.lock().unwrap();
+        let d = self.data.locked();
         let mut parts = key.split('\u{1f}');
         let mut item = d.scopes.iter().find(|s| Some(s.name.as_str()) == parts.next())?;
         for name in parts {
@@ -670,7 +671,7 @@ impl Session {
     /// Continue, step over/into/out, on the stopped thread.
     pub fn resume(self: &Arc<Self>, command: &'static str) {
         let Some(c) = self.client() else { return };
-        let thread = self.data.lock().unwrap().thread.unwrap_or(0);
+        let thread = self.data.locked().thread.unwrap_or(0);
         self.update(|d| {
             d.phase = Phase::Running;
             clear_stop(d);
@@ -682,7 +683,7 @@ impl Session {
 
     pub fn pause(self: &Arc<Self>) {
         let Some(c) = self.client() else { return };
-        let thread = self.data.lock().unwrap().thread;
+        let thread = self.data.locked().thread;
         std::thread::spawn(move || {
             let thread = thread.or_else(|| c.request("threads", json!({})).ok()?["threads"][0]["id"].as_i64()).unwrap_or(0);
             let _ = c.request("pause", json!({ "threadId": thread }));
@@ -693,7 +694,7 @@ impl Session {
     pub fn evaluate(self: &Arc<Self>, expression: String) {
         self.note(&format!("> {expression}\n"), 3);
         let Some(c) = self.client() else { return };
-        let frame = self.data.lock().unwrap().frame;
+        let frame = self.data.locked().frame;
         let s = self.clone();
         std::thread::spawn(move || {
             let mut args = json!({ "expression": expression, "context": "repl" });
@@ -713,10 +714,10 @@ impl Session {
         if self.stopping.swap(true, Ordering::Relaxed) {
             return;
         }
-        if let Some(pre) = self.pre.lock().unwrap().take() {
+        if let Some(pre) = self.pre.locked().take() {
             pre.cancel();
         }
-        if let Some(c) = self.client.lock().unwrap().take() {
+        if let Some(c) = self.client.locked().take() {
             let _ = c.begin("disconnect", json!({ "terminateDebuggee": !self.attach })).wait_timeout(Duration::from_secs(2));
             c.terminate();
         }
@@ -733,11 +734,11 @@ impl Session {
     }
 
     pub fn version(&self) -> u64 {
-        self.data.lock().unwrap().version
+        self.data.locked().version
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        let d = self.data.lock().unwrap();
+        let d = self.data.locked();
         let mut variables = Vec::new();
         for scope in &d.scopes {
             flatten(&d, scope, scope.name.clone(), 0, &mut variables);
@@ -756,7 +757,7 @@ impl Session {
 
     /// Takes the "go to the stopped line" request (once per stop).
     pub fn take_reveal(&self) -> Option<(String, u32)> {
-        let mut d = self.data.lock().unwrap();
+        let mut d = self.data.locked();
         if !std::mem::take(&mut d.reveal) {
             return None;
         }
@@ -764,11 +765,11 @@ impl Session {
     }
 
     pub fn take_statuses(&self) -> Vec<BreakpointState> {
-        self.data.lock().unwrap().statuses.clone()
+        self.data.locked().statuses.clone()
     }
 
     pub fn take_terminal_requests(&self) -> Vec<Value> {
-        std::mem::take(&mut self.data.lock().unwrap().terminal_requests)
+        std::mem::take(&mut self.data.locked().terminal_requests)
     }
 
     pub fn respond(&self, request: &Value, ok: bool, message: Option<&str>) {
@@ -892,7 +893,7 @@ pub(crate) mod tests {
         let rows: Vec<(usize, String, String)> = stopped.variables.iter().map(|v| (v.depth, v.name.clone(), v.value.clone())).collect();
         assert_eq!(rows, [(0, "Locals".into(), "".into()), (1, "count".into(), "2".into()), (1, "config".into(), "{…}".into())]);
         assert_eq!(session.take_statuses(), vec![(ids[0].clone(), Some(7), true, Some(2))]);
-        session.toggle_variable(&format!("Locals\u{1f}config"));
+        session.toggle_variable("Locals\u{1f}config");
         let opened = wait("children", &|s| s.variables.len() == 4);
         assert_eq!((opened.variables[3].depth, opened.variables[3].name.as_str()), (2, "debug"));
         // Another frame: its scopes and its line.
@@ -1034,7 +1035,7 @@ while True:
         };
         let stopped = wait("stop at the breakpoint", &|s| s.phase == Phase::Stopped && s.at.is_some() && !s.variables.is_empty());
         assert_eq!(stopped.at.as_ref().map(|(p, l)| (p.ends_with("main.c"), *l)), Some((true, 4)));
-        assert_eq!(stopped.frames[0].name.contains("main"), true);
+        assert!(stopped.frames[0].name.contains("main"));
         assert!(stopped.variables.iter().any(|v| v.name == "answer" && v.value == "42"), "{:?}", stopped.variables);
         assert!(session.take_statuses().iter().any(|s| s.2));
         session.resume("continue");

@@ -297,7 +297,7 @@ pub fn refresh_servers(app: &AppWindow, root: &std::path::Path) {
                 .collect();
             (rows, String::new())
         }
-        Err(e) => (Vec::new(), e),
+        Err(e) => (Vec::new(), e.to_string()),
     };
     app.set_bp_servers(ModelRc::new(VecModel::from(rows)));
     app.set_bp_servers_problem(problem.into());
@@ -335,7 +335,7 @@ pub fn server_action(app: &AppWindow, root: &std::path::Path, action: &str, name
         "start" => {
             app.set_bp_busy(true);
             app.set_bp_status(format!("Starting {name}…").into());
-            let (tx, rx) = std::sync::mpsc::channel::<Result<preview::Running, String>>();
+            let (tx, rx) = std::sync::mpsc::channel::<Result<preview::Running, preview::PreviewError>>();
             let (root_owned, name_owned) = (root.to_path_buf(), name.to_owned());
             std::thread::spawn(move || {
                 let _ = tx.send(preview::start(&root_owned, &name_owned, Duration::from_secs(45)));
@@ -357,7 +357,7 @@ pub fn server_action(app: &AppWindow, root: &std::path::Path, action: &str, name
                             Some(url) => open(&app, Some(&url)),
                             None => app.set_bp_status(format!("Started {} (no URL to show)", server.name).into()),
                         },
-                        Err(e) => app.set_bp_status(e.lines().next().unwrap_or_default().to_owned().into()),
+                        Err(e) => app.set_bp_status(e.to_string().lines().next().unwrap_or_default().into()),
                     }
                     refresh_servers(&app, &root);
                 }),

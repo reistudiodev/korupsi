@@ -458,7 +458,7 @@ pub(crate) fn run_step(
             Ok(local_prev)
         }
         WorkflowStep::Gate { title, message, .. } => {
-            let approved = gate.map_or(true, |g| g(title, message));
+            let approved = gate.is_none_or(|g| g(title, message));
             if approved {
                 Ok(prev.to_string())
             } else {

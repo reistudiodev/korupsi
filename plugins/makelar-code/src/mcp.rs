@@ -62,7 +62,6 @@ impl OAuthClient {
 }
 
 impl McpServer {
-    #[allow(dead_code)]
     pub fn new(name: impl Into<String>, command: impl Into<String>, args: Vec<String>, scope: impl Into<String>) -> Self {
         McpServer {
             name: name.into(),
@@ -138,13 +137,14 @@ impl McpServer {
 /// The stdio servers the other engines can start themselves (Codex and
 /// the ACP CLIs take commands, not addresses): the ones configured for the
 /// workspace and the user, without the disabled.
+#[cfg(test)]
 pub fn stdio_servers(workspace: Option<&Path>) -> Vec<McpServer> {
     list_servers(workspace).into_iter().filter(|s| s.transport == "stdio" && !s.command.is_empty() && s.status != "disabled").collect()
 }
 
 /// Like [`stdio_servers`], expanding any `${vault:NAME}` placeholders in each
 /// server's environment variables using the AEAD secrets vault under `vault_root`.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn stdio_servers_resolved(workspace: Option<&Path>, vault_root: Option<&Path>) -> Vec<McpServer> {
     let mut servers = stdio_servers(workspace);
     if let Some(root) = vault_root {
@@ -192,7 +192,7 @@ pub fn active_servers_resolved(workspace: Option<&Path>, vault_root: Option<&Pat
 }
 
 /// Expands `${vault:NAME}` placeholders in HTTP/SSE headers at runtime.
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn resolve_headers(vault_root: &Path, headers: &[(String, String)]) -> Vec<(String, String)> {
     let vault = korupsi_vault::Vault::open(vault_root, "makelar-mcp");
     headers
@@ -388,18 +388,19 @@ pub fn add_server(
     write_entry(workspace, scope, name, json!({ "type": "stdio", "command": command, "args": args }))
 }
 
-/// Adds an HTTP or SSE server: `claude mcp add --transport <t> --scope <s> <name> <url> -H …`.
-#[allow(dead_code)]
-pub fn add_remote_server(
-    claude_binary: Option<&Path>,
-    workspace: Option<&Path>,
-    name: &str,
-    transport: &str,
-    url: &str,
-    headers: &[(String, String)],
-    scope: &str,
-) -> Result<(), String> {
-    add_remote_server_with_vault(claude_binary, workspace, None, name, transport, url, headers, scope)
+/// An HTTP or SSE server to add: `claude mcp add --transport <t> --scope <s> <name> <url> -H …`.
+pub struct RemoteServer<'a> {
+    pub name: &'a str,
+    pub transport: &'a str,
+    pub url: &'a str,
+    pub headers: &'a [(String, String)],
+    pub scope: &'a str,
+}
+
+/// Adds an HTTP or SSE server, headers kept as given.
+#[cfg(test)]
+pub fn add_remote_server(claude_binary: Option<&Path>, workspace: Option<&Path>, server: &RemoteServer) -> Result<(), String> {
+    add_remote_server_with_vault(claude_binary, workspace, None, server)
 }
 
 /// Adds an HTTP or SSE server, sealing secret-like headers (`Authorization`,
@@ -409,12 +410,9 @@ pub fn add_remote_server_with_vault(
     claude_binary: Option<&Path>,
     workspace: Option<&Path>,
     vault_root: Option<&Path>,
-    name: &str,
-    transport: &str,
-    url: &str,
-    headers: &[(String, String)],
-    scope: &str,
+    server: &RemoteServer,
 ) -> Result<(), String> {
+    let RemoteServer { name, transport, url, headers, scope } = *server;
     let (name, url) = (name.trim(), url.trim());
     if name.is_empty() {
         return Err("Give the server a name.".into());
@@ -512,6 +510,49 @@ fn edit_servers(workspace: Option<&Path>, scope: &str, edit: impl FnOnce(&mut se
     std::fs::write(&path, text).map_err(|e| format!("Couldn't write {}: {e}", path.display()))
 }
 
+/// Imports MCP server definitions from other coding agents' config files
+/// (`~/.cursor/mcp.json`, `~/.grok/mcp.json`, `~/.gemini/antigravity-cli/mcp_config.json`,
+/// `~/.codex/config.json`) without duplicating names.
+pub fn import_from_agent_configs(home: &Path) -> Vec<McpServer> {
+    let sources = [
+        ("cursor", home.join(".cursor/mcp.json")),
+        ("grok", home.join(".grok/mcp.json")),
+        ("antigravity", home.join(".gemini/antigravity-cli/mcp_config.json")),
+        ("codex", home.join(".codex/config.json")),
+    ];
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (scope, path) in sources {
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        let Ok(val) = serde_json::from_str::<Value>(&text) else { continue };
+        let Some(map) = val.get("mcpServers").and_then(Value::as_object) else { continue };
+        for (name, cfg) in map {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let command = cfg["command"].as_str().unwrap_or_default().to_string();
+            let args = cfg["args"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect();
+            let url = cfg["url"].as_str().map(String::from);
+            if command.is_empty() && url.is_none() {
+                continue;
+            }
+            let mut srv = McpServer::new(name, command, args, format!("imported:{scope}"));
+            if let Some(u) = url {
+                srv.url = u;
+                srv.transport = cfg["transport"].as_str().unwrap_or("http").to_string();
+            }
+            out.push(srv);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -537,7 +578,7 @@ mod tests {
         let dir = temp_dir();
         let args = vec!["-y".to_string(), "@modelcontextprotocol/server-postgres".to_string()];
         add_server(None, Some(&dir), "test-db", "npx", &args, "project").expect("add succeeds");
-        add_remote_server(None, Some(&dir), "sentry", "http", "https://mcp.sentry.dev/mcp", &[("X-Key".into(), "abc".into())], "project")
+        add_remote_server(None, Some(&dir), &RemoteServer { name: "sentry", transport: "http", url: "https://mcp.sentry.dev/mcp", headers: &[("X-Key".into(), "abc".into())], scope: "project" })
             .expect("add remote succeeds");
         let file = read_json(&dir.join(".mcp.json")).expect(".mcp.json written");
         assert_eq!(file["mcpServers"]["sentry"]["headers"]["X-Key"], "abc");
@@ -557,7 +598,7 @@ mod tests {
     #[test]
     fn bad_input_is_refused_before_anything_runs() {
         assert!(add_server(None, None, " ", "npx", &[], "user").is_err());
-        assert!(add_remote_server(None, None, "x", "http", "mcp.example.com", &[], "user").is_err(), "needs a scheme");
+        assert!(add_remote_server(None, None, &RemoteServer { name: "x", transport: "http", url: "mcp.example.com", headers: &[], scope: "user" }).is_err(), "needs a scheme");
         assert!(remove_server(None, None, "x", "claudeai").is_err());
     }
 
@@ -615,11 +656,13 @@ mod tests {
             None,
             Some(&dir),
             Some(&vault_dir),
-            "linear",
-            "http",
-            "https://mcp.linear.app/sse",
-            &[("Authorization".into(), secret.into()), ("X-Team".into(), "core".into())],
-            "project",
+            &RemoteServer {
+                name: "linear",
+                transport: "http",
+                url: "https://mcp.linear.app/sse",
+                headers: &[("Authorization".into(), secret.into()), ("X-Team".into(), "core".into())],
+                scope: "project",
+            },
         )
         .expect("vaulted add succeeds");
         let raw_mcp = std::fs::read_to_string(dir.join(".mcp.json")).unwrap();
@@ -708,48 +751,5 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
-}
-
-/// Imports MCP server definitions from other coding agents' config files
-/// (`~/.cursor/mcp.json`, `~/.grok/mcp.json`, `~/.gemini/antigravity-cli/mcp_config.json`,
-/// `~/.codex/config.json`) without duplicating names.
-pub fn import_from_agent_configs(home: &Path) -> Vec<McpServer> {
-    let sources = [
-        ("cursor", home.join(".cursor/mcp.json")),
-        ("grok", home.join(".grok/mcp.json")),
-        ("antigravity", home.join(".gemini/antigravity-cli/mcp_config.json")),
-        ("codex", home.join(".codex/config.json")),
-    ];
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for (scope, path) in sources {
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
-        let Ok(val) = serde_json::from_str::<Value>(&text) else { continue };
-        let Some(map) = val.get("mcpServers").and_then(Value::as_object) else { continue };
-        for (name, cfg) in map {
-            if !seen.insert(name.clone()) {
-                continue;
-            }
-            let command = cfg["command"].as_str().unwrap_or_default().to_string();
-            let args = cfg["args"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(String::from)
-                .collect();
-            let url = cfg["url"].as_str().map(String::from);
-            if command.is_empty() && url.is_none() {
-                continue;
-            }
-            let mut srv = McpServer::new(name, command, args, format!("imported:{scope}"));
-            if let Some(u) = url {
-                srv.url = u;
-                srv.transport = cfg["transport"].as_str().unwrap_or("http").to_string();
-            }
-            out.push(srv);
-        }
-    }
-    out
 }
 

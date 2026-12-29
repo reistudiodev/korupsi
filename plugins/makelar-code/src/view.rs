@@ -127,7 +127,7 @@ pub const USAGE_VALUE: &str = "_usage";
 /// Where a conversation's row stands: `settled`, or
 /// `snoozedUntil` (seconds since 1970; the host wakes it then), and
 /// whether it may settle by itself.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "each argument is one signal of the conversation's standing")]
 fn standing(row: &mut Value, p: &crate::projects::Projects, id: &str, last_active: u64, busy: bool, unread: bool, failed: bool, done: bool) {
     use crate::projects::Standing;
     use serde_json::json;
@@ -676,13 +676,6 @@ fn rename_bar(s: &State) -> Node {
     .id("rename-bar")
 }
 
-/// The conversation switcher on the left, Settings and New on the right.
-/// Matches the clean header layout of Google Antigravity:
-/// - Conversation menu chip on left
-/// - Sign In button (only when logged out)
-/// - Subagents chip (if any running)
-/// - Icon-only borderless buttons: Plan & Usage ("chart.bar"), Settings ("gearshape"), New Conversation ("square.and.pencil")
-
 /// Header chips take their full text width, so long names are capped here:
 /// `feature/very-long-…-ticket-123` keeps both the prefix and the tail.
 fn clip_middle(text: &str, max: usize) -> String {
@@ -702,6 +695,12 @@ fn clip_end(text: &str, max: usize) -> String {
     format!("{}…", text.chars().take(max - 1).collect::<String>().trim_end())
 }
 
+/// The conversation switcher on the left, Settings and New on the right.
+/// Matches the clean header layout of Google Antigravity:
+/// - Conversation menu chip on left
+/// - Sign In button (only when logged out)
+/// - Subagents chip (if any running)
+/// - Icon-only borderless buttons: Plan & Usage ("chart.bar"), Settings ("gearshape"), New Conversation ("square.and.pencil")
 fn header(s: &State) -> Node {
     let conv_title = s.conversation_title();
     let saved = s.session_id.is_some();
@@ -1510,6 +1509,7 @@ fn utc_offset() -> i64 {
 }
 
 /// "+0700" → 25200.
+#[cfg(test)]
 fn parse_offset(text: &str) -> Option<i64> {
     let (sign, digits) = match text.as_bytes().first()? {
         b'+' => (1, &text[1..]),
@@ -2472,7 +2472,7 @@ fn reply_actions(item_id: &str, s: &State) -> Node {
         // Claude Code forks its own session (it needs the reply's id); agy
         // gets a new conversation told what was said.
         let claude = s.engine == crate::agent::kind::EngineKind::Claude;
-        let ready = (!claude || uuid) && (!claude || s.session_id.is_some()) && !s.running;
+        let ready = (!claude || (uuid && s.session_id.is_some())) && !s.running;
         let why = if s.running {
             "Fork from Here: when the reply in progress ends"
         } else if ready {

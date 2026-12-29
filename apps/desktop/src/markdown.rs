@@ -196,7 +196,7 @@ pub fn styled_cached(text: &str) -> slint::StyledText {
 /// The blocks of `text` as paragraphs of inline markdown only.
 fn flatten(text: &str) -> String {
     let blocks = parse(text);
-    let md: Vec<String> = blocks.iter().map(|b| block_markdown(b)).collect();
+    let md: Vec<String> = blocks.iter().map(block_markdown).collect();
     plain_link_labels(&md.join("\n\n"))
 }
 

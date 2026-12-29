@@ -171,7 +171,7 @@ enum Message {
     AnnotateEnded,
     Record(String),
     RecordEnded,
-    McpMessage(String),
+    McpText(String),
     McpOpenLink(String),
 }
 
@@ -185,7 +185,7 @@ fn parse(body: &str) -> Option<Message> {
         "annotate-ended" => Some(Message::AnnotateEnded),
         "record" => Some(Message::Record(text("text", 300))).filter(|m| !matches!(m, Message::Record(t) if t.trim().is_empty())),
         "record-ended" => Some(Message::RecordEnded),
-        "mcp-message" => Some(Message::McpMessage(text("text", 2000))).filter(|m| !matches!(m, Message::McpMessage(t) if t.trim().is_empty())),
+        "mcp-message" => Some(Message::McpText(text("text", 2000))).filter(|m| !matches!(m, Message::McpText(t) if t.trim().is_empty())),
         "mcp-open-link" => Some(Message::McpOpenLink(text("url", 1000))).filter(|m| matches!(m, Message::McpOpenLink(u) if is_web(u))),
         _ => None,
     }
@@ -922,7 +922,7 @@ mod imp {
                     show_status(app);
                 }
             }
-            Some(Message::McpMessage(text)) => {
+            Some(Message::McpText(text)) => {
                 let allowed = with(|p| p.by_id_mut(tab_id).is_some_and(|(_, t)| t.is_mcp_app)).unwrap_or(false);
                 if allowed {
                     let _ = crate::quote_chat_selection(app, &text);
@@ -948,8 +948,11 @@ mod imp {
         });
     }
 
+    /// The area asked for, the active view's frame (x, y, w, h), and whether it shows.
+    pub type Frame = ([f32; 4], (f64, f64, f64, f64), bool);
+
     /// The area asked for and the active view's frame in its parent (bench.rs).
-    pub fn frame() -> Option<([f32; 4], (f64, f64, f64, f64), bool)> {
+    pub fn frame() -> Option<Frame> {
         with(|p| {
             let view = p.active_tab()?.view.webview();
             let f = view.frame();
@@ -1004,17 +1007,23 @@ mod imp {
         let Some(view) = with(|p| p.active_tab().map(|t| t.view.webview())).flatten() else { return done(false) };
         let done = RefCell::new(Some(done));
         let handler = RcBlock::new(move |image: *mut AnyObject, _error: *mut AnyObject| {
+            // SAFETY: `image` is the non-NULL NSImage WebKit hands the completion handler.
             let ok = !image.is_null() && unsafe { write_png(image, &to) };
             if let Some(done) = done.borrow_mut().take() {
                 done(ok);
             }
         });
         let none: *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: a live WKWebView on the main thread; `handler` is retained by WebKit until it runs.
         unsafe {
             let _: () = msg_send![&*view, takeSnapshotWithConfiguration: none, completionHandler: &*handler];
         }
 
         /// An NSImage as a PNG file: TIFF → bitmap → PNG.
+        ///
+        /// # Safety
+        ///
+        /// `image` is a live NSImage.
         unsafe fn write_png(image: *mut AnyObject, to: &std::path::Path) -> bool {
             let tiff: *mut AnyObject = msg_send![image, TIFFRepresentation];
             if tiff.is_null() {
@@ -1032,7 +1041,11 @@ mod imp {
             }
             let bytes: *const u8 = msg_send![png, bytes];
             let len: usize = msg_send![png, length];
-            !bytes.is_null() && std::fs::write(to, std::slice::from_raw_parts(bytes, len)).is_ok()
+            if bytes.is_null() {
+                return false;
+            }
+            // SAFETY: NSData's `bytes` is `length` bytes, alive while `png` is.
+            std::fs::write(to, unsafe { std::slice::from_raw_parts(bytes, len) }).is_ok()
         }
     }
 }
@@ -1148,7 +1161,7 @@ mod tests {
         assert_eq!(parse(r#"{"kind":"error","text":"  "}"#), None);
         assert_eq!(parse(r#"{"kind":"record","text":"Click button#save"}"#), Some(Message::Record("Click button#save".into())));
         assert_eq!(parse(r#"{"kind":"annotate-ended"}"#), Some(Message::AnnotateEnded));
-        assert_eq!(parse(r#"{"kind":"mcp-message","text":"Apply filter"}"#), Some(Message::McpMessage("Apply filter".into())));
+        assert_eq!(parse(r#"{"kind":"mcp-message","text":"Apply filter"}"#), Some(Message::McpText("Apply filter".into())));
         assert_eq!(parse(r#"{"kind":"mcp-open-link","url":"https://example.com"}"#), Some(Message::McpOpenLink("https://example.com".into())));
         assert_eq!(parse(r#"{"kind":"mcp-open-link","url":"file:///etc/passwd"}"#), None);
         assert_eq!(parse(r#"{"kind":"send","prompt":"rm -rf"}"#), None);

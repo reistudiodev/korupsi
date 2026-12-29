@@ -249,6 +249,7 @@ pub fn stop_for(dir: &Path, scripts: &[Script]) -> Vec<String> {
 }
 
 /// Whether action `name` runs (kept by Korupsi) in `dir`.
+#[cfg(test)]
 pub fn is_running(dir: &Path, name: &str) -> bool {
     crate::lock(running()).iter_mut().any(|r| r.dir == dir && r.name == name && matches!(r.child.try_wait(), Ok(None)))
 }

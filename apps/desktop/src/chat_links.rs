@@ -7,8 +7,8 @@
 //!   GetURL Apple Event; the scheme is declared in Info.plist
 //!   (scripts/build-desktop-dmg.sh).
 //! - Windows and Linux: the OS starts the program with the link as its
-//!   argument (registered in HKCU at start, `register_scheme`; on Linux by the.
-//! desktop entry of scripts/build-desktop-package.sh). When a copy is
+//!   argument (registered in HKCU at start, `register_scheme`; on Linux by the
+//!   desktop entry of scripts/build-desktop-package.sh). When a copy is
 //!   already running, the new one hands it the link over a loopback socket
 //!   (`forward`) and exits, so there's one Korupsi Bot per user.
 //!
@@ -213,7 +213,9 @@ mod apple_event {
             return;
         }
         let this = Handler::alloc().set_ivars(());
+        // SAFETY: `init` on a freshly allocated `Handler`, as `NSObject` subclasses require.
         let handler: Retained<Handler> = unsafe { msg_send![super(this), init] };
+        // SAFETY: registers a live handler for GetURL events; the handler is kept for the app's lifetime.
         unsafe {
             NSAppleEventManager::sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID(
                 &handler,
@@ -229,7 +231,7 @@ mod apple_event {
 
 // Built for tests on macOS too, so its test runs here.
 #[cfg(any(not(target_os = "macos"), test))]
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg_attr(target_os = "macos", expect(dead_code, reason = "macOS gets links as Apple Events, not over the socket"))]
 mod loopback {
     use std::io::{BufRead, BufReader, Write};
     use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -342,6 +344,7 @@ fn register_scheme() {
         let (key, data) = (wide(key), wide(data));
         let name = name.map(wide);
         let name_ptr = name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr());
+        // SAFETY: NUL-terminated UTF-16 strings that live across the call; `data.len() * 2` is its size in bytes.
         unsafe {
             RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name_ptr, REG_SZ, data.as_ptr().cast(), (data.len() * 2) as u32);
         }

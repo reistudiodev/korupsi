@@ -482,6 +482,9 @@ pub struct AppInfo {
     pub browser: Option<crate::default_browser::Status>,
 }
 
+/// An account's usage lines as (label, value).
+pub type UsageLines = Vec<(String, String)>;
+
 /// What an isolated window's own pages show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct IsoInfo {
@@ -492,7 +495,7 @@ pub struct IsoInfo {
     /// The last thing that went wrong, by engine id.
     pub problem: Option<(String, String)>,
     /// (engine id, label, lines) of each account's usage.
-    pub usage: Vec<(String, String, Vec<(String, String)>)>,
+    pub usage: Vec<(String, String, UsageLines)>,
     pub usage_reading: bool,
 }
 
@@ -563,6 +566,7 @@ impl Page {
     }
 
     /// The categories the search lets through.
+    #[cfg(test)]
     pub fn categories(&self) -> Vec<Cat> {
         Cat::ALL.into_iter().filter(|c| c.matches(&self.query)).collect()
     }
@@ -624,7 +628,7 @@ impl Page {
                     f.engine_page(&engine, &s);
                 }
                 Cat::Account if app.isolation.is_some() => {
-                    let iso = app.isolation.as_ref().unwrap().clone();
+                    let iso = app.isolation.clone().unwrap_or_default();
                     if !f.iso_engine_account(&engine, &iso) {
                         f.outcome_section(&s["message"]);
                         if engine == "claude" {

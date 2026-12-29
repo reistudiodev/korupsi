@@ -152,7 +152,7 @@ impl Plugins {
                 });
             }));
         }
-        Ok(self.client.as_ref().unwrap())
+        self.client.as_ref().ok_or_else(|| "plugin-host didn't start".to_string())
     }
 
     fn grants(&mut self) -> &mut GrantStore {
@@ -404,7 +404,7 @@ fn handle(event: Event) {
     let mut phone_snapshot: Option<Value> = None;
     // None = no redraw, Some(false) = chat log only, Some(true) = full panel redraw.
     let redraw: Option<bool> = with(|p| {
-        let Some(panel) = p.panel.as_mut() else { return None };
+        let panel = p.panel.as_mut()?;
         match event {
             Event::Message { plugin, payload } if payload["method"] == "editor:request" => {
                 // Answered by the app (plugin_editor.rs), which may ask the user first.

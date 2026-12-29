@@ -90,6 +90,8 @@ fn is_pid_alive(_pid: u32) -> bool {
 mod tests {
     use std::sync::Mutex;
 
+    use korupsi_sync::LockExt;
+
     use super::*;
     use crate::policy::IsolationConfig;
     use crate::runtime::{ContainerId, ExecOutput, RuntimeInfo};
@@ -129,8 +131,7 @@ mod tests {
         }
         fn destroy(&self, id: &ContainerId, vol: Option<&str>) -> Result<()> {
             self.destroyed
-                .lock()
-                .unwrap()
+                .locked()
                 .push((id.0.clone(), vol.map(str::to_owned)));
             Ok(())
         }

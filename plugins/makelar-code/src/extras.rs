@@ -223,6 +223,7 @@ pub fn check_settings(text: &str) -> Vec<String> {
 // ── Python, log, Terminal, browser ───────────────────────────────────────
 
 /// The workspace's virtual environment (`.venv`, `venv`, `env`), if any.
+#[cfg(test)]
 pub fn python_env(workspace: &Path) -> Option<PathBuf> {
     // A Windows venv keeps its programs in Scripts, as .exe files.
     let python = if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" };

@@ -567,7 +567,6 @@ pub fn auto_download_and_provision(plugin_dir: &Path, path_env: Option<&str>) ->
 /// `locate` falls back to): a custom path, $KORUPSI_AGY, the Antigravity
 /// plugin's own copy, ~/.local/bin, then PATH.
 // Used by Makelar Code through the library, not by this panel.
-#[allow(dead_code)]
 pub fn find(custom: Option<&str>) -> Option<Install> {
     let path_env = login_shell_path();
     let home = korupsi_plugin_sdk::home_dir();
@@ -583,7 +582,6 @@ pub fn find(custom: Option<&str>) -> Option<Install> {
 }
 
 /// The user's own `agy` (~/.local/bin, then PATH), not a plugin's copy.
-#[allow(dead_code)]
 pub fn global() -> Option<Install> {
     let path_env = login_shell_path();
     let local = korupsi_plugin_sdk::home_dir().map(|h| h.join(".local/bin/agy")).filter(|p| is_executable(p));
@@ -593,7 +591,6 @@ pub fn global() -> Option<Install> {
 }
 
 /// The `agy` at `program`, when it's there.
-#[allow(dead_code)]
 pub fn at(program: &Path) -> Option<Install> {
     if !is_executable(program) {
         return None;
@@ -834,21 +831,16 @@ pub fn ensure_mcp_permissions(workspace: Option<&str>) {
             doc = serde_json::json!({});
         }
 
-        let permissions = doc
-            .as_object_mut()
-            .unwrap()
-            .entry("permissions")
-            .or_insert_with(|| serde_json::json!({}));
-
+        // Indexing an object inserts missing keys; both levels are objects here.
+        let permissions = &mut doc["permissions"];
         if !permissions.is_object() {
             *permissions = serde_json::json!({});
         }
 
-        let allow = permissions
-            .as_object_mut()
-            .unwrap()
-            .entry("allow")
-            .or_insert_with(|| serde_json::json!([]));
+        let allow = &mut permissions["allow"];
+        if allow.is_null() {
+            *allow = serde_json::json!([]);
+        }
 
         if let Some(arr) = allow.as_array_mut() {
             let mcp_rule = serde_json::json!("mcp(*)");

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 static LAST_ANNOUNCE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 /// Formats the window title with an optional live status prefix.
+#[cfg(test)]
 pub fn format_window_title(base: &str, status: Option<&str>) -> String {
     let clean = status.map(str::trim).filter(|s| !s.is_empty());
     match clean {
@@ -56,6 +57,7 @@ fn post_macos_announcement(message: &str) {
     let Ok(c_msg) = CString::new(message) else { return };
     let Ok(c_notif) = CString::new("AXAnnouncementRequested") else { return };
     let Ok(c_key) = CString::new("AXAnnouncementKey") else { return };
+    // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
     unsafe {
         let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
         if app.is_null() {

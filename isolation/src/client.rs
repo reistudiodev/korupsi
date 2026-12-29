@@ -1,6 +1,7 @@
 //! Host-side client (`IsoClient`) and high-level session manager (`IsoSession`)
 //! for Zero-Host-Files isolated workspaces.
 
+use korupsi_sync::LockExt;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -158,7 +159,7 @@ impl IsoClient {
     }
 
     fn try_pipe(&self, req: &IsoRequest) -> Result<Option<IsoResponse>> {
-        let mut guard = self.pipe.lock().unwrap();
+        let mut guard = self.pipe.locked();
         let Some(pipe) = guard.as_mut() else {
             return Ok(None);
         };

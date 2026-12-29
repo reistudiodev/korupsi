@@ -407,14 +407,14 @@ impl<'a> Walker<'a> {
     fn open_menu(&mut self, n: &Value, path: &str) {
         if n["type"] == "picker" {
             let id = n["id"].as_str().unwrap_or_default().to_owned();
-            self.into_menu(|w| w.picker_options(n, 0, &id, 0));
+            self.with_menu(|w| w.picker_options(n, 0, &id, 0));
         } else {
-            self.into_menu(|w| w.menu_items(n, 0, path, 0));
+            self.with_menu(|w| w.menu_items(n, 0, path, 0));
         }
     }
 
     /// Runs `f` with its rows going to the floating drop-down instead.
-    fn into_menu(&mut self, f: impl FnOnce(&mut Self)) {
+    fn with_menu(&mut self, f: impl FnOnce(&mut Self)) {
         let rows = std::mem::take(&mut self.rows);
         let cards = std::mem::take(&mut self.cards);
         let boxes = std::mem::take(&mut self.boxes);
@@ -781,7 +781,7 @@ impl Walker<'_> {
                     card,
                 );
                 if open && n["type"] == "menu" {
-                    self.into_menu(|w| w.menu_items(n, 0, path, 0));
+                    self.with_menu(|w| w.menu_items(n, 0, path, 0));
                 } else if open {
                     // An accordion's content starts under its title (past
                     // its icon), its `footer` a description first.
@@ -1047,7 +1047,7 @@ impl Walker<'_> {
                 }
                 self.push(Row { items, ..base(RowKind::Row) }, card);
                 if n["type"] == "picker" && self.expanded.contains(path) {
-                    self.into_menu(|w| w.picker_options(n, 0, id, 0));
+                    self.with_menu(|w| w.picker_options(n, 0, id, 0));
                 }
             }
             "empty" => self.push(Row { text: s(p, "text"), sub: s(p, "description"), ..base(RowKind::Empty) }, card),

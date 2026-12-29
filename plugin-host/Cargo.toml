@@ -32,3 +32,6 @@ windows-sys = { version = "0.61", features = [
 
 [target.'cfg(unix)'.dev-dependencies]
 libc.workspace = true
+
+[lints]
+workspace = true

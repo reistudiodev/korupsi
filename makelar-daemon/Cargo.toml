@@ -29,3 +29,6 @@ getrandom = "0.4"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+[lints]
+workspace = true

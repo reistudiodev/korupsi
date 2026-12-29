@@ -22,3 +22,6 @@ getrandom = "0.4"
 chacha20poly1305 = "0.11"
 # Automations: clock times and days in this computer's time zone (daylight saving included).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[lints]
+workspace = true

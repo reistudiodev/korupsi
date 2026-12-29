@@ -457,6 +457,37 @@ pub fn mcp_reply(msg: &Value, rpc: &dyn Rpc, access: Access) -> Option<Value> {
     }
 }
 
+/// Branch name used when moving a thread's unpushed work to a linked machine.
+pub fn move_branch_name(thread_id: &str) -> String {
+    let short: String = thread_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(12)
+        .collect();
+    format!("korupsi/moved/{}", if short.is_empty() { "thread" } else { &short })
+}
+
+/// Commits any uncommitted work in `workspace` onto a `korupsi/moved/<id>` branch
+/// so a linked machine can fetch and continue the thread.
+pub fn prepare_move_branch(workspace: &Path, thread_id: &str) -> Result<String, String> {
+    let branch = move_branch_name(thread_id);
+    let run = |args: &[&str]| -> Result<String, String> {
+        let out = std::process::Command::new("git").args(args).current_dir(workspace).output().map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        }
+    };
+    run(&["checkout", "-B", &branch])?;
+    let status = run(&["status", "--porcelain"])?;
+    if !status.trim().is_empty() {
+        run(&["add", "-A"])?;
+        run(&["commit", "-m", &format!("WIP: move thread {thread_id}")])?;
+    }
+    Ok(branch)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,8 +501,8 @@ mod tests {
             _session_id: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            _emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            request_approval: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            _emit: crate::daemon::EmitFn,
+            request_approval: crate::daemon::ApproveFn,
         ) -> Result<String, String> {
             if prompt.contains("ASK") {
                 let (allow, _) = request_approval("run_command", json!({ "command": "ls" }));
@@ -573,35 +604,4 @@ mod tests {
     fn move_branch_name_is_sanitized() {
         assert_eq!(move_branch_name("abc-123-def-456-789"), "korupsi/moved/abc-123-def-");
     }
-}
-
-/// Branch name used when moving a thread's unpushed work to a linked machine.
-pub fn move_branch_name(thread_id: &str) -> String {
-    let short: String = thread_id
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .take(12)
-        .collect();
-    format!("korupsi/moved/{}", if short.is_empty() { "thread" } else { &short })
-}
-
-/// Commits any uncommitted work in `workspace` onto a `korupsi/moved/<id>` branch
-/// so a linked machine can fetch and continue the thread.
-pub fn prepare_move_branch(workspace: &Path, thread_id: &str) -> Result<String, String> {
-    let branch = move_branch_name(thread_id);
-    let run = |args: &[&str]| -> Result<String, String> {
-        let out = std::process::Command::new("git").args(args).current_dir(workspace).output().map_err(|e| e.to_string())?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-        }
-    };
-    run(&["checkout", "-B", &branch])?;
-    let status = run(&["status", "--porcelain"])?;
-    if !status.trim().is_empty() {
-        run(&["add", "-A"])?;
-        run(&["commit", "-m", &format!("WIP: move thread {thread_id}")])?;
-    }
-    Ok(branch)
 }

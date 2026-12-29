@@ -15,6 +15,7 @@ pub fn start() {
         use objc2::{class, msg_send, sel};
         // [NSApp sendAction:@selector(startDictation:) to:nil from:nil]: the
         // first responder (the window's text input) takes it.
+        // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
         unsafe {
             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             if !app.is_null() {
@@ -32,6 +33,7 @@ pub fn start() {
         };
         // Win+H opens Voice typing over the focused field.
         let inputs = [key(VK_LWIN, false), key(b'H' as u16, false), key(b'H' as u16, true), key(VK_LWIN, true)];
+        // SAFETY: `inputs` is a live array of `inputs.len()` INPUT structs.
         unsafe {
             SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
         }

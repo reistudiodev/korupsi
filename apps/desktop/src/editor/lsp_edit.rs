@@ -3,6 +3,7 @@
 //! first tab stop, and its extra edits such as an import at the top), and
 //! LSP positions (line, UTF-16 column) turned into chars and back.
 
+use korupsi_sync::LockExt;
 use editor_core::manager;
 use korupsi_lsp::Position;
 
@@ -63,7 +64,7 @@ impl Editor {
         edits.push((main.0, main.1, text, true));
         // Last first: an edit never moves the ones still to come.
         edits.sort_by(|a, b| b.0.cmp(&a.0).then(b.3.cmp(&a.3)));
-        manager::global().lock().unwrap().begin_group(id);
+        manager::global().locked().begin_group(id);
         let mut main_start = main.0;
         for (a, b, t, is_main) in &edits {
             self.anchor = None;
@@ -73,7 +74,7 @@ impl Editor {
                 main_start = (main_start as isize + t.chars().count() as isize - (*b - *a) as isize) as usize;
             }
         }
-        manager::global().lock().unwrap().end_group(id);
+        manager::global().locked().end_group(id);
         self.extra.clear();
         let len = self.rope().len_chars();
         // The first tab stop selected (its placeholder); ⇥ goes to the next.
@@ -112,7 +113,7 @@ impl Editor {
         let mut chars: Vec<(usize, usize, &str)> = edits.iter().map(|(r, t)| (self.char_at_lsp(r.start), self.char_at_lsp(r.end), t.as_str())).collect();
         chars.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
         let mut caret = self.cursor;
-        manager::global().lock().unwrap().begin_group(id);
+        manager::global().locked().begin_group(id);
         for (a, b, t) in chars {
             let (keep, extra) = (self.cursor, std::mem::take(&mut self.extra));
             self.anchor = None;
@@ -126,7 +127,7 @@ impl Editor {
                 caret = a + t.chars().count();
             }
         }
-        manager::global().lock().unwrap().end_group(id);
+        manager::global().locked().end_group(id);
         self.extra.clear();
         self.anchor = None;
         self.cursor = caret.min(self.rope().len_chars());
@@ -186,8 +187,8 @@ fn expand(chars: &[char], i: &mut usize, out: &mut String, stops: &mut Vec<(u32,
             if n.is_ascii_digit() {
                 let mut j = *i + 1;
                 let mut num = 0u32;
-                while j < chars.len() && chars[j].is_ascii_digit() {
-                    num = num * 10 + chars[j].to_digit(10).unwrap();
+                while let Some(digit) = chars.get(j).and_then(|c| c.to_digit(10)) {
+                    num = num * 10 + digit;
                     j += 1;
                 }
                 let at = out.chars().count();
@@ -199,8 +200,8 @@ fn expand(chars: &[char], i: &mut usize, out: &mut String, stops: &mut Vec<(u32,
                 let mut j = *i + 2;
                 let mut num = 0u32;
                 let mut digits = false;
-                while j < chars.len() && chars[j].is_ascii_digit() {
-                    num = num * 10 + chars[j].to_digit(10).unwrap();
+                while let Some(digit) = chars.get(j).and_then(|c| c.to_digit(10)) {
+                    num = num * 10 + digit;
                     j += 1;
                     digits = true;
                 }
@@ -269,7 +270,7 @@ mod tests {
     fn tab_steps_through_a_snippets_placeholders() {
         assert_eq!(snippet_stops("f(${1:a}, ${2:b})$0"), ("f(a, b)".into(), vec![(2, 3), (5, 6), (7, 7)]));
         let mut e = Editor::new();
-        e.id = Some(manager::global().lock().unwrap().open("x\n"));
+        e.id = Some(manager::global().locked().open("x\n"));
         e.cursor = 1;
         e.apply_completion((0, 1), "add(${1:a}, ${2:b})$0", true, Vec::new());
         assert_eq!(e.selected_text().as_deref(), Some("a"));
@@ -285,7 +286,7 @@ mod tests {
     #[test]
     fn a_completion_with_an_import_is_one_step() {
         let mut e = Editor::new();
-        e.id = Some(manager::global().lock().unwrap().open("fn main() {\n    Has\n}\n"));
+        e.id = Some(manager::global().locked().open("fn main() {\n    Has\n}\n"));
         e.cursor = 19;
         assert_eq!(e.word_start(), 16);
         assert_eq!(e.typed_since(16), "Has");
@@ -304,7 +305,7 @@ mod tests {
     fn server_edits_apply_together_and_keep_the_caret() {
         use korupsi_lsp::Range;
         let mut e = Editor::new();
-        e.id = Some(manager::global().lock().unwrap().open("let foo = 1;\nfoo + foo\n"));
+        e.id = Some(manager::global().locked().open("let foo = 1;\nfoo + foo\n"));
         e.cursor = 20; // after the second foo's "f"... on line 1
         let r = |l: usize, a: usize, b: usize| Range { start: Position::new(l, a), end: Position::new(l, b) };
         e.apply_lsp_edits(&[(r(0, 4, 7), "total".into()), (r(1, 0, 3), "total".into()), (r(1, 6, 9), "total".into())]);

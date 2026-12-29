@@ -6,6 +6,7 @@
 //! in File (⇧⌘O) and in Workspace (⌘T). Several places to go are offered
 //! in the palette; one opens.
 
+use korupsi_sync::LockExt;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -329,7 +330,7 @@ pub fn code_actions(app: &AppWindow, state: &Rc<RefCell<State>>) {
                 category: "",
                 title: a["title"].as_str().unwrap_or("(untitled)").to_owned(),
                 shortcut: a["kind"].as_str().filter(|k| !k.is_empty()).map(|k| k.split('.').next().unwrap_or(k).to_owned()),
-                action: palette::Action::CodeAction(i),
+                action: palette::Action::QuickFix(i),
             })
             .collect();
         ACTIONS.with(|c| *c.borrow_mut() = actions.into_iter().map(|a| (path.clone(), a)).collect());
@@ -416,7 +417,7 @@ fn outline(list: &[Value], path: &Path, depth: usize, out: &mut Vec<palette::Com
 /// A mark for a symbol kind (LSP `SymbolKind`).
 fn symbol_mark(kind: u64) -> &'static str {
     match kind {
-        2 | 3 | 4 => "◫",
+        2..=4 => "◫",
         5 | 23 => "C",
         6 | 9 | 12 => "ƒ",
         7 | 8 => "▪",
@@ -564,14 +565,14 @@ fn path_at(outline: &[Crumb], line: usize) -> Vec<String> {
 pub fn breadcrumb(s: &State) -> String {
     let e = s.editor();
     let (Some(path), Some(id)) = (e.path.clone(), e.id) else { return String::new() };
-    let version = editor_core::manager::global().lock().unwrap().version(id);
+    let version = editor_core::manager::global().locked().version(id);
     let line = e.caret().0;
     let (current, ask) = CRUMBS.with(|c| {
         let c = c.borrow();
         let current = c.for_doc.as_ref().is_some_and(|(p, _)| *p == path);
         let fresh = c.for_doc.as_ref() == Some(&(path.clone(), version));
         let recently = c.asked.as_ref().is_some_and(|(p, v, at)| *p == path && (*v == version || at.elapsed() < std::time::Duration::from_millis(500)));
-        (current.then(|| path_at(&c.outline, line).join(" › ")).unwrap_or_default(), !fresh && !recently)
+        (if current { path_at(&c.outline, line).join(" › ") } else { Default::default() }, !fresh && !recently)
     });
     if ask {
         let params = json!({ "textDocument": { "uri": korupsi_lsp::path_to_uri(&path) } });

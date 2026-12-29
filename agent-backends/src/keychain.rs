@@ -235,7 +235,7 @@ mod store {
 #[cfg(all(unix, not(target_os = "macos")))]
 mod store {
     use std::io::Write;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
     use serde_json::{Map, Value};
@@ -256,7 +256,7 @@ mod store {
                 }
             }
         }
-        file_keys()?.get(account)?.as_str().map(str::to_owned)
+        file_get(&keys_file()?, account)
     }
 
     pub fn set(account: &str, key: &str) -> Result<(), String> {
@@ -271,48 +271,59 @@ mod store {
             if let Ok(mut child) = child {
                 let wrote = child.stdin.take().is_some_and(|mut stdin| stdin.write_all(key.as_bytes()).is_ok());
                 if wrote && child.wait().is_ok_and(|s| s.success()) {
-                    remove_from_file(account);
+                    if let Some(file) = keys_file() {
+                        remove_from_file(&file, account);
+                    }
                     return Ok(());
                 }
             }
         }
-        let mut keys = file_keys().unwrap_or_default();
-        keys.insert(account.to_owned(), Value::String(key.to_owned()));
-        write_keys(&keys)
+        file_set(&keys_file().ok_or("No home folder to keep the key in.")?, account, key)
     }
 
     pub fn delete(account: &str) {
         if let Some(tool) = secret_tool() {
             let _ = Command::new(tool).args(["clear", "service", SERVICE, "account", account]).stdout(Stdio::null()).stderr(Stdio::null()).status();
         }
-        remove_from_file(account);
+        if let Some(file) = keys_file() {
+            remove_from_file(&file, account);
+        }
     }
 
     fn keys_file() -> Option<PathBuf> {
         korupsi_plugin_sdk::dirs::config_root().map(|d| d.join("korupsi").join("agent-keys.json"))
     }
 
-    fn file_keys() -> Option<Map<String, Value>> {
-        let text = std::fs::read_to_string(keys_file()?).ok()?;
+    fn file_keys(file: &Path) -> Option<Map<String, Value>> {
+        let text = std::fs::read_to_string(file).ok()?;
         serde_json::from_str::<Value>(&text).ok()?.as_object().cloned()
     }
 
-    fn remove_from_file(account: &str) {
-        if let Some(mut keys) = file_keys() {
+    pub(super) fn file_get(file: &Path, account: &str) -> Option<String> {
+        file_keys(file)?.get(account)?.as_str().map(str::to_owned)
+    }
+
+    pub(super) fn file_set(file: &Path, account: &str, key: &str) -> Result<(), String> {
+        let mut keys = file_keys(file).unwrap_or_default();
+        keys.insert(account.to_owned(), Value::String(key.to_owned()));
+        write_keys(file, &keys)
+    }
+
+    pub(super) fn remove_from_file(file: &Path, account: &str) {
+        if let Some(mut keys) = file_keys(file) {
             if keys.remove(account).is_some() {
-                let _ = write_keys(&keys);
+                let _ = write_keys(file, &keys);
             }
         }
     }
 
-    fn write_keys(keys: &Map<String, Value>) -> Result<(), String> {
+    fn write_keys(file: &Path, keys: &Map<String, Value>) -> Result<(), String> {
         use std::os::unix::fs::OpenOptionsExt;
-        let file = keys_file().ok_or("No home folder to keep the key in.")?;
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let text = serde_json::to_string_pretty(&Value::Object(keys.clone())).map_err(|e| e.to_string())?;
-        let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file).map_err(|e| format!("Couldn't save the key: {e}"))?;
+        let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(file).map_err(|e| format!("Couldn't save the key: {e}"))?;
         out.write_all(text.as_bytes()).map_err(|e| format!("Couldn't save the key: {e}"))
     }
 }
@@ -321,21 +332,19 @@ mod store {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
-    /// No Secret Service (`secret-tool` missing): the key lives in a file
-    /// only the user can read, and goes when deleted.
+    use super::store::{file_get, file_set, remove_from_file};
+
+    /// Without a Secret Service the key lives in a file only the user can
+    /// read, and goes when deleted.
     #[test]
     fn keys_fall_back_to_a_private_file() {
-        if korupsi_plugin_sdk::exe::find_in_path("secret-tool", None).is_some() {
-            return;
-        }
         let dir = std::env::temp_dir().join(format!("korupsi-keys-{}", std::process::id()));
-        std::env::set_var("XDG_CONFIG_HOME", &dir);
-        super::set("test-account", "sk-123").unwrap();
-        assert_eq!(super::get("test-account").as_deref(), Some("sk-123"));
         let file = dir.join("korupsi/agent-keys.json");
+        file_set(&file, "test-account", "sk-123").unwrap();
+        assert_eq!(file_get(&file, "test-account").as_deref(), Some("sk-123"));
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-        super::delete("test-account");
-        assert_eq!(super::get("test-account"), None);
+        remove_from_file(&file, "test-account");
+        assert_eq!(file_get(&file, "test-account"), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

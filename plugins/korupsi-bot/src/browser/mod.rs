@@ -57,7 +57,6 @@ pub struct ChromeProfile {
 pub fn installs() -> Vec<ChromeInstall> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).unwrap_or_default();
     // (label, macOS app, Windows program, Linux programs, data dir under macOS / Windows / Linux bases)
-    #[allow(clippy::type_complexity)]
     let known: [(&str, &str, &[&str], [&str; 3]); 6] = [
         ("Google Chrome", "Google Chrome", &["Google/Chrome/Application/chrome.exe", "google-chrome", "google-chrome-stable"], ["Google/Chrome", "Google/Chrome/User Data", "google-chrome"]),
         ("Chrome Beta", "Google Chrome Beta", &["Google/Chrome Beta/Application/chrome.exe", "google-chrome-beta"], ["Google/Chrome Beta", "Google/Chrome Beta/User Data", "google-chrome-beta"]),

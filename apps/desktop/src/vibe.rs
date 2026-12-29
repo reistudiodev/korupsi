@@ -944,6 +944,59 @@ pub fn toolbar(v: &Value) -> Toolbar {
     }
 }
 
+/// The commit box under Changes: the first repository with something
+/// uncommitted (root, name, the drafted message, busy, last error).
+pub struct CommitBox {
+    pub root: String,
+    pub title: String,
+    pub draft: String,
+    pub busy: bool,
+    pub error: String,
+}
+
+pub fn commit_box(values: &serde_json::Map<String, Value>) -> Option<CommitBox> {
+    let repos = values.get("_changes")?["repos"].as_array()?.clone();
+    let git = repos.iter().find(|r| r["files"].as_array().is_some_and(|f| !f.is_empty()))?;
+    let s = |k: &str| git[k].as_str().unwrap_or_default().to_owned();
+    Some(CommitBox {
+        root: s("root"),
+        title: [s("name"), s("branch")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "),
+        draft: s("draft"),
+        busy: git["busy"].as_bool().unwrap_or(false),
+        error: s("error"),
+    })
+}
+
+/// The diff preview box under Changes (as the macOS app's): the file
+/// picked, and its lines; a hunk is headed "Line N". None: nothing picked.
+pub struct Preview {
+    pub path: String,
+    /// 0 hunk heading, 1 context, 2 added, 3 removed.
+    pub lines: Vec<(i32, String)>,
+    pub truncated: bool,
+}
+
+pub fn preview(values: &serde_json::Map<String, Value>) -> Option<Preview> {
+    let p = values.get("_changes_diff")?;
+    let path = p["path"].as_str().filter(|s| !s.is_empty())?.to_owned();
+    let lines = p["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|l| {
+            let text = l["text"].as_str().unwrap_or_default();
+            match l["kind"].as_str().unwrap_or(" ") {
+                // "@@ -200,6 +200,9 @@" reads as "Line 200".
+                "@" => (0, text.split('+').nth(1).and_then(|n| n.split([',', ' ']).next()).map_or_else(|| text.to_owned(), |n| format!("Line {n}"))),
+                "+" => (2, text.to_owned()),
+                "-" => (3, text.to_owned()),
+                _ => (1, text.to_owned()),
+            }
+        })
+        .collect();
+    Some(Preview { path, lines, truncated: p["truncated"].as_bool().unwrap_or(false) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1204,57 +1257,4 @@ mod tests {
         assert_eq!(month_heading(0.0), "January 1970");
         assert_eq!(month_heading(1_764_201_600.0), "November 2025");
     }
-}
-
-/// The commit box under Changes: the first repository with something
-/// uncommitted (root, name, the drafted message, busy, last error).
-pub struct CommitBox {
-    pub root: String,
-    pub title: String,
-    pub draft: String,
-    pub busy: bool,
-    pub error: String,
-}
-
-pub fn commit_box(values: &serde_json::Map<String, Value>) -> Option<CommitBox> {
-    let repos = values.get("_changes")?["repos"].as_array()?.clone();
-    let git = repos.iter().find(|r| r["files"].as_array().is_some_and(|f| !f.is_empty()))?;
-    let s = |k: &str| git[k].as_str().unwrap_or_default().to_owned();
-    Some(CommitBox {
-        root: s("root"),
-        title: [s("name"), s("branch")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "),
-        draft: s("draft"),
-        busy: git["busy"].as_bool().unwrap_or(false),
-        error: s("error"),
-    })
-}
-
-/// The diff preview box under Changes (as the macOS app's): the file
-/// picked, and its lines; a hunk is headed "Line N". None: nothing picked.
-pub struct Preview {
-    pub path: String,
-    /// 0 hunk heading, 1 context, 2 added, 3 removed.
-    pub lines: Vec<(i32, String)>,
-    pub truncated: bool,
-}
-
-pub fn preview(values: &serde_json::Map<String, Value>) -> Option<Preview> {
-    let p = values.get("_changes_diff")?;
-    let path = p["path"].as_str().filter(|s| !s.is_empty())?.to_owned();
-    let lines = p["lines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|l| {
-            let text = l["text"].as_str().unwrap_or_default();
-            match l["kind"].as_str().unwrap_or(" ") {
-                // "@@ -200,6 +200,9 @@" reads as "Line 200".
-                "@" => (0, text.split('+').nth(1).and_then(|n| n.split([',', ' ']).next()).map_or_else(|| text.to_owned(), |n| format!("Line {n}"))),
-                "+" => (2, text.to_owned()),
-                "-" => (3, text.to_owned()),
-                _ => (1, text.to_owned()),
-            }
-        })
-        .collect();
-    Some(Preview { path, lines, truncated: p["truncated"].as_bool().unwrap_or(false) })
 }

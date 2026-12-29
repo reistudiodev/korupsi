@@ -2,6 +2,7 @@
 //! `SidebarMode`): search, source control, run and debug, plugins. Each is
 //! read from the shared Rust crates; the UI only draws the rows.
 
+use korupsi_sync::LockExt;
 use std::path::{Path, PathBuf};
 
 
@@ -35,9 +36,9 @@ pub fn search(
     let q = WorkspaceQuery { root, pattern: query, options, include, exclude, max_results: MAX_HITS };
     let found: std::sync::Mutex<Vec<(PathBuf, Vec<Hit>)>> = Default::default();
     let summary = search_workspace(&q, &Default::default(), &std::sync::atomic::AtomicBool::new(false), &|path, hits| {
-        found.lock().unwrap().push((path.to_path_buf(), hits.to_vec()));
+        found.locked().push((path.to_path_buf(), hits.to_vec()));
     })?;
-    let mut files = found.into_inner().unwrap();
+    let mut files = found.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let mut rows = Vec::new();
     for (path, hits) in files {

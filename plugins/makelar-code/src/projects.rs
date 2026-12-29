@@ -257,6 +257,7 @@ impl Projects {
     }
 
     /// The (project, folder) pairs whose folder isn't there any more.
+    #[cfg(test)]
     pub fn missing(&self) -> Vec<(String, String)> {
         self.projects.iter().flat_map(|p| p.folders.iter().filter(|f| !Path::new(f).is_dir()).map(|f| (p.name.clone(), f.clone()))).collect()
     }
@@ -386,6 +387,7 @@ impl Projects {
     /// Where conversation `id` stands, last active at `last_active`.
     /// `busy`: running or waiting for an answer (always active); `unread`:
     /// a reply not seen yet (doesn't settle by itself).
+    #[cfg(test)]
     pub fn standing(&self, id: &str, last_active: u64, busy: bool, unread: bool, now: u64) -> Standing {
         self.standing_with(id, last_active, busy, unread, false, now)
     }
@@ -393,11 +395,12 @@ impl Projects {
     /// As [`Self::standing`]; `failed`: its last turn ended in an error,
     /// which wakes it from a snooze (A3); `done`: its worktree's work is
     /// merged (or its PR), which settles it as idle days do (A4).
+    #[cfg(test)]
     pub fn standing_with(&self, id: &str, last_active: u64, busy: bool, unread: bool, failed: bool, now: u64) -> Standing {
         self.standing_done(id, last_active, busy, unread, failed, false, now)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "each argument is one signal of the conversation's standing")]
     pub fn standing_done(&self, id: &str, last_active: u64, busy: bool, unread: bool, failed: bool, done: bool, now: u64) -> Standing {
         if busy {
             return Standing::Active;

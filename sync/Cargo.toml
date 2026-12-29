@@ -1,0 +1,10 @@
+[package]
+name = "korupsi-sync"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+description = "Mutex locking that survives a panicked holder."
+
+[lints]
+workspace = true

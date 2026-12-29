@@ -7,6 +7,7 @@
 //! Also the caret line's blame, as GitLens shows it after the line: who
 //! last changed it, when, and the commit's summary.
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -39,7 +40,7 @@ fn bases() -> &'static Mutex<Bases> {
 /// The committed text of `path`, starting the read the first time. `None`
 /// until it's in; `Some(None)` when git has no version of the file.
 pub fn base(path: &Path) -> Option<Option<Arc<Vec<u8>>>> {
-    let mut all = bases().lock().unwrap();
+    let mut all = bases().locked();
     match all.get(path) {
         Some(known) => known.clone(),
         None => {
@@ -47,7 +48,7 @@ pub fn base(path: &Path) -> Option<Option<Arc<Vec<u8>>>> {
             let path = path.to_path_buf();
             std::thread::spawn(move || {
                 let text = read_head(&path).map(Arc::new);
-                bases().lock().unwrap().insert(path, Some(text));
+                bases().locked().insert(path, Some(text));
             });
             None
         }
@@ -83,9 +84,9 @@ pub fn stage_change_at(path: &Path, line: usize) -> Result<(), String> {
 
 /// Forgets every committed text read: after a commit, checkout, stash…
 pub fn forget_all() {
-    bases().lock().unwrap().clear();
-    blames().lock().unwrap().clear();
-    file_blames().lock().unwrap().clear();
+    bases().locked().clear();
+    blames().locked().clear();
+    file_blames().locked().clear();
 }
 
 /// One committed line's last change, from `git blame --porcelain`.
@@ -109,7 +110,7 @@ fn file_blames() -> &'static Mutex<FileBlames> {
 /// UI thread the first time: `None` until it's in; `Some(None)` when git has
 /// none (untracked, no repository).
 pub fn file_blame(path: &Path) -> Option<Option<Arc<Vec<BlameLine>>>> {
-    let mut all = file_blames().lock().unwrap();
+    let mut all = file_blames().locked();
     match all.get(path) {
         Some(known) => known.clone(),
         None => {
@@ -117,7 +118,7 @@ pub fn file_blame(path: &Path) -> Option<Option<Arc<Vec<BlameLine>>>> {
             let path = path.to_path_buf();
             std::thread::spawn(move || {
                 let lines = read_file_blame(&path).map(Arc::new);
-                file_blames().lock().unwrap().insert(path, Some(lines));
+                file_blames().locked().insert(path, Some(lines));
             });
             None
         }
@@ -241,14 +242,14 @@ pub fn blame(path: &Path, base: &[u8], now: &[u8], line: usize) -> Option<String
     }
     let committed = base_line(&cs, line);
     let key = (path.to_path_buf(), committed);
-    let mut all = blames().lock().unwrap();
+    let mut all = blames().locked();
     if let Some(known) = all.get(&key) {
         return known.clone();
     }
     all.insert(key.clone(), None);
     std::thread::spawn(move || {
         let text = read_blame(&key.0, key.1).unwrap_or_default();
-        blames().lock().unwrap().insert(key, Some(text));
+        blames().locked().insert(key, Some(text));
     });
     None
 }

@@ -11,6 +11,7 @@
 //! captures the innermost node wins, and for one node the first pattern
 //! (the queries list specific patterns before generic ones).
 
+use korupsi_sync::LockExt;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -88,7 +89,7 @@ pub fn language_for_path(path: &str) -> Option<&'static str> {
 /// The compiled grammar and query (built once per language, on first use).
 fn lang(id: &str) -> Option<&'static Lang> {
     static LANGS: OnceLock<Mutex<HashMap<String, Option<&'static Lang>>>> = OnceLock::new();
-    let mut langs = LANGS.get_or_init(Default::default).lock().unwrap();
+    let mut langs = LANGS.get_or_init(Default::default).locked();
     if let Some(l) = langs.get(id) {
         return *l;
     }
@@ -149,7 +150,7 @@ fn docs() -> &'static Mutex<HashMap<BufferId, Doc>> {
 /// Which tree-sitter language a buffer is in (`language_for_path`'s ids);
 /// `None` drops its tree. False when the language has no grammar here.
 pub fn set_buffer_language(buffer: BufferId, language: Option<&str>) -> bool {
-    let mut docs = docs().lock().unwrap();
+    let mut docs = docs().locked();
     docs.remove(&buffer);
     let Some(lang) = language.and_then(lang) else { return false };
     let mut parser = Parser::new();
@@ -162,7 +163,7 @@ pub fn set_buffer_language(buffer: BufferId, language: Option<&str>) -> bool {
 
 /// Whether the buffer has a tree-sitter language.
 pub fn has_language(buffer: BufferId) -> bool {
-    docs().lock().unwrap().contains_key(&buffer)
+    docs().locked().contains_key(&buffer)
 }
 
 /// The buffer closed.
@@ -180,7 +181,7 @@ pub fn highlight_lines(buffer: BufferId, version: Option<u64>, rope: &Rope, firs
     if rope.len_bytes() > MAX_BYTES {
         return None;
     }
-    let mut docs = docs().lock().unwrap();
+    let mut docs = docs().locked();
     let doc = docs.get_mut(&buffer)?;
     reparse(doc, version, rope)?;
     let tree = doc.tree.as_ref()?;
@@ -236,7 +237,7 @@ pub fn matching_bracket(buffer: BufferId, version: Option<u64>, rope: &Rope, at:
     if rope.len_bytes() > MAX_BYTES {
         return None;
     }
-    let mut docs = docs().lock().unwrap();
+    let mut docs = docs().locked();
     let doc = docs.get_mut(&buffer)?;
     reparse(doc, version, rope)?;
     let tree = doc.tree.as_ref()?;
@@ -277,7 +278,7 @@ pub fn fold_ranges(buffer: BufferId, version: Option<u64>, rope: &Rope) -> Optio
     if rope.len_bytes() > MAX_BYTES {
         return None;
     }
-    let mut docs = docs().lock().unwrap();
+    let mut docs = docs().locked();
     let doc = docs.get_mut(&buffer)?;
     reparse(doc, version, rope)?;
     let tree = doc.tree.as_ref()?;

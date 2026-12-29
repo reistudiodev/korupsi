@@ -15,6 +15,8 @@ use crate::tabs::Tabs;
 use crate::view;
 
 const FRAME: Duration = Duration::from_millis(33);
+/// How soon a failed chat log write is tried again.
+const REPAIR_RETRY: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 struct Dirty {
@@ -116,6 +118,14 @@ impl Renderer {
                 crate::phone_sync::publish(&tabs, false, false);
             } else {
                 crate::phone_sync::publish(&tabs, false, true);
+            }
+            // A write to the chat log failed (a full disk): the editor
+            // would keep showing what it last read. Write it whole again
+            // every second until that works.
+            if crate::chat_log::needs_repair() {
+                std::thread::sleep(REPAIR_RETRY);
+                let (lock, _) = &*shared;
+                lock.lock().unwrap_or_else(|e| e.into_inner()).full = true;
             }
         });
         Renderer { dirty }

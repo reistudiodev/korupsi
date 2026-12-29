@@ -87,7 +87,7 @@ pub fn scan(claude_projects: &Path, codex_sessions: &Path, known: &[String], now
     }
     let inside_known = |f: &str| known.iter().any(|k| f == k || f.strip_prefix(k.as_str()).is_some_and(|r| r.starts_with('/')));
     let mut list: Vec<Found> = by_folder.into_values().filter(|f| !inside_known(&f.folder) && Path::new(&f.folder).is_dir()).collect();
-    list.sort_by(|a, b| b.last.cmp(&a.last));
+    list.sort_by_key(|f| std::cmp::Reverse(f.last));
     list.truncate(MAX_FOLDERS);
     list
 }

@@ -1176,7 +1176,7 @@ impl Harness {
                         },
                         on_event,
                     )?;
-                    RuntimeEngine::Api(api_eng)
+                    RuntimeEngine::Api(Box::new(api_eng))
                 }
             }
             RuntimeKind::Custom => {

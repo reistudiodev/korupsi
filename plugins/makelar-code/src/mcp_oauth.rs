@@ -79,12 +79,12 @@ pub fn load(vault_root: &Path, server: &str) -> Option<McpOAuthToken> {
 }
 
 fn save(vault_root: &Path, token: &McpOAuthToken) -> Result<(), String> {
-    korupsi_vault::Vault::open(vault_root, SCOPE).set(&secret_name(&token.server), &token.to_json().to_string()).map(|_| ())
+    korupsi_vault::Vault::open(vault_root, SCOPE).set(&secret_name(&token.server), &token.to_json().to_string()).map(|_| ()).map_err(String::from)
 }
 
 /// Signs out: the token is forgotten here (the server may still list it).
 pub fn forget(vault_root: &Path, server: &str) -> Result<(), String> {
-    korupsi_vault::Vault::open(vault_root, SCOPE).delete(&secret_name(server)).map(|_| ())
+    korupsi_vault::Vault::open(vault_root, SCOPE).delete(&secret_name(server)).map(|_| ()).map_err(String::from)
 }
 
 /// `https://host:port` of `url`.
@@ -238,7 +238,7 @@ pub fn sign_in(vault_root: &Path, server: &str, url: &str, manual: Option<&crate
     let registered = || register.as_ref().and_then(|r| {
             http(
                 "POST",
-                &r,
+                r,
                 Some(&json!({ "client_name": "Korupsi", "redirect_uris": [redirect], "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none" })),
                 None,
             )

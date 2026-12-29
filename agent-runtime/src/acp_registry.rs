@@ -570,6 +570,7 @@ mod tests {
     }
 
     /// A tar.gz holding `bin/agent`, as a file:// address and its SHA-256.
+    #[cfg(unix)]
     fn archive(dir: &Path) -> (String, String) {
         let src = dir.join("src");
         std::fs::create_dir_all(src.join("bin")).unwrap();
@@ -579,6 +580,7 @@ mod tests {
         (format!("file://{}", file.display()), sha256_hex(&file).unwrap())
     }
 
+    #[cfg(unix)]
     fn binary_agent(archive: String, sha256: Option<String>) -> Agent {
         Agent {
             id: "demo".into(),

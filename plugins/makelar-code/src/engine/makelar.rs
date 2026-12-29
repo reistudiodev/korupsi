@@ -3,9 +3,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
 use agent_backends::settings::Settings;
 
-pub use agent_runtime::grok::{canonical_tool, connection_label, Translator};
+pub use agent_runtime::grok::{canonical_tool, connection_label};
 
 use crate::agent::event::Event;
 use crate::agent::kind::EngineKind;
@@ -44,7 +45,8 @@ pub fn start(
     Ok(crate::engine::Engine::Makelar(MakelarEngine { kind, generation: inner.generation, inner }))
 }
 
-#[allow(clippy::too_many_arguments)]
+#[cfg(test)]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate grok launch setting")]
 pub fn start_with(
     kind: EngineKind,
     settings: &Settings,

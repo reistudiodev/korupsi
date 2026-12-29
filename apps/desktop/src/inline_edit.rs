@@ -1,6 +1,7 @@
 //! Inline Edit (`⌘K`) & Streaming AI Buffer Staging, plus
 //! per-line Review Comments sent in batches to Makelar Code.
 
+use korupsi_sync::LockExt;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -75,9 +76,7 @@ pub fn open(app: &AppWindow, state: &Rc<RefCell<State>>) {
     };
     let before_ctx = rope.slice(ctx_before_start..start_char).to_string();
     let after_ctx = rope.slice(end_char..ctx_after_end).to_string();
-    let original = manager::global()
-        .lock()
-        .unwrap()
+    let original = manager::global().locked()
         .begin_ai_stage(id, start_char, end_char)
         .unwrap_or_else(|| rope.slice(start_char..end_char).to_string());
     let rel = e
@@ -175,7 +174,7 @@ pub fn handle_update(app: &AppWindow, text: &str, done: bool, error: Option<&str
             return None;
         }
         if let Some(id) = s.buffer_id {
-            manager::global().lock().unwrap().update_ai_stage(id, text);
+            manager::global().locked().update_ai_stage(id, text);
         }
         s.proposed = Some(text.to_string());
         s.busy = !done;
@@ -207,7 +206,7 @@ pub fn accept(app: &AppWindow, state: &Rc<RefCell<State>>) {
             return None;
         }
         let id = s.buffer_id?;
-        let range = manager::global().lock().unwrap().accept_ai_stage(id)?;
+        let range = manager::global().locked().accept_ai_stage(id)?;
         *s = InlineEditSession::default();
         Some((id, range))
     });
@@ -234,7 +233,7 @@ pub fn reject(app: &AppWindow, state: &Rc<RefCell<State>>) {
     SESSION.with(|sess| {
         let mut s = sess.borrow_mut();
         if let Some(id) = s.buffer_id {
-            manager::global().lock().unwrap().reject_ai_stage(id);
+            manager::global().locked().reject_ai_stage(id);
         }
         *s = InlineEditSession::default();
     });
@@ -303,7 +302,7 @@ pub fn add_comment(app: &AppWindow, path: String, start_line: usize, end_line: u
     app.set_review_comment_count(count as i32);
 }
 
-#[allow(dead_code)]
+#[expect(dead_code, reason = "no caller clears every comment yet")]
 pub fn clear_comments(app: &AppWindow) {
     COMMENTS.with(|c| c.borrow_mut().clear());
     app.set_review_comment_count(0);

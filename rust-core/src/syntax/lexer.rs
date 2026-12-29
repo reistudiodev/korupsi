@@ -30,7 +30,7 @@ impl Lexed {
     /// Whether a byte offset is inside a string or comment.
     pub fn is_code(&self, byte: usize) -> bool {
         let i = self.non_code.partition_point(|r| r.end <= byte);
-        !self.non_code.get(i).is_some_and(|r| r.start <= byte)
+        self.non_code.get(i).is_none_or(|r| r.start > byte)
     }
 }
 

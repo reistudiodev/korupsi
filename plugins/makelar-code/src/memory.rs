@@ -4,6 +4,7 @@
 //! (Claude, Antigravity, Makelar/Grok, Codex, Direct API, ACP):
 //! - User memory: `~/.korupsi/memory/user.md`
 //! - Project memory: `<workspace>/.korupsi/memory/project.md`
+//!
 //! Plus compatible read-only fallback of workspace `AGENTS.md`, `CLAUDE.md`,
 //! and `GEMINI.md` so project conventions are understood once by every engine.
 

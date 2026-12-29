@@ -1,11 +1,8 @@
-//! Unified workspace backend abstracting Local disk workspaces vs Zero-Host-Files
-//! Isolated container workspaces (`korupsi-isolation`).
+//! Isolation Mode for a window: its container session (`korupsi-isolation`),
+//! terminal, network gate and status.
 //!
-//! When a window opens an isolated session, every file tree read, buffer load,
-//! save, search, git status/diff, and dev-port scan routes through [`IsoClient`]
-//! so zero untrusted repository files ever touch the host Mac's filesystem.
-
-#![allow(dead_code)]
+//! When a window opens an isolated session, the session's container holds the
+//! repository ([`IsoClient`]), so untrusted files don't touch the host's disk.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -14,11 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use korupsi_isolation::{
-    ContainerRuntime, DockerCompatRuntime, FsEntry, GitStatusEntry, ImagePreset, IngestSource,
-    IsoClient, IsoSession, IsolationConfig, ListeningPort, NetEvent, NetGate, NetReason,
-    NetVerdict, NetworkProfile, SearchMatch, SessionHealth,
+    ContainerRuntime, DockerCompatRuntime, ImagePreset, IngestSource, IsoClient, IsoSession, IsolationConfig, NetEvent, NetGate,
+    NetReason, NetVerdict, NetworkProfile, SessionHealth,
 };
-use korupsi_plugin_sdk::trust::WorkspaceTrust;
 use slint::{Model, ModelRc, VecModel};
 
 use crate::{AppWindow, FileItem, NetHost};
@@ -216,7 +211,7 @@ pub fn refresh_net_panel(app: &AppWindow) {
     NET_ROWS.with(|rows| {
         let rows = rows.borrow();
         let mut order: Vec<&NetRow> = rows.iter().collect();
-        order.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
+        order.sort_by_key(|r| std::cmp::Reverse(r.last_seen));
         for row in order {
             match row.verdict {
                 NetVerdict::Waiting => {
@@ -399,15 +394,6 @@ fn walk_iso_tree(
             walk_iso_tree(client, sid, &e.rel_path, depth + 1, expanded, out);
         }
     }
-}
-
-/// Returns the active [`WorkspaceBackend`] for the current window.
-#[must_use]
-pub fn active_backend(local_root: &Path) -> WorkspaceBackend {
-    ACTIVE_SESSION.with(|s| match s.borrow().as_ref() {
-        Some((session, _)) => WorkspaceBackend::Isolated(session.client()),
-        None => WorkspaceBackend::Local(local_root.to_path_buf()),
-    })
 }
 
 /// When an isolated container session is active in this window, returns PTY
@@ -911,166 +897,3 @@ pub fn copy_again(app: &AppWindow, on_ready: impl Fn(&AppWindow, Option<String>)
     }));
 }
 
-/// Active storage & execution backend for a desktop editor window.
-#[derive(Clone)]
-pub enum WorkspaceBackend {
-    /// Standard local filesystem workspace.
-    Local(PathBuf),
-    /// Zero-Host-Files isolated container workspace.
-    Isolated(Arc<IsoClient>),
-}
-
-/// Visual status metadata rendered in the titlebar / status bar for an active
-/// workspace backend.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IsolationBadge {
-    pub label: String,
-    pub network_label: String,
-    pub session_id: String,
-    pub tinted: bool,
-}
-
-impl WorkspaceBackend {
-    #[must_use]
-    pub fn is_isolated(&self) -> bool {
-        matches!(self, Self::Isolated(_))
-    }
-
-    #[must_use]
-    pub fn trust(&self) -> WorkspaceTrust {
-        match self {
-            Self::Local(root) => korupsi_plugin_sdk::trust::for_workspace(root),
-            Self::Isolated(_) => WorkspaceTrust::Isolated,
-        }
-    }
-
-    /// Returns badge info when running in Isolation Mode (`None` for local).
-    #[must_use]
-    pub fn isolation_badge(&self) -> Option<IsolationBadge> {
-        match self {
-            Self::Local(_) => None,
-            Self::Isolated(client) => Some(IsolationBadge {
-                label: "ISOLATED".into(),
-                network_label: network_label(client.network()).into(),
-                session_id: client.session_id().to_owned(),
-                tinted: true,
-            }),
-        }
-    }
-
-    /// Lists entries under `rel_path` (empty string / `"."` = workspace root).
-    pub fn list_dir(&self, rel_path: &str) -> Result<Vec<FsEntry>, String> {
-        match self {
-            Self::Local(root) => list_local_dir(root, rel_path),
-            Self::Isolated(client) => client.list_dir(rel_path).map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Reads UTF-8 text of `rel_path`.
-    pub fn read_to_string(&self, rel_path: &str) -> Result<String, String> {
-        match self {
-            Self::Local(root) => std::fs::read_to_string(root.join(rel_path)).map_err(|e| e.to_string()),
-            Self::Isolated(client) => client.read_to_string(rel_path).map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Writes `bytes` to `rel_path`.
-    pub fn write_file(&self, rel_path: &str, bytes: &[u8]) -> Result<(), String> {
-        match self {
-            Self::Local(root) => {
-                let target = root.join(rel_path);
-                if let Some(parent) = target.parent() {
-                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                }
-                std::fs::write(target, bytes).map_err(|e| e.to_string())
-            }
-            Self::Isolated(client) => client.write_file(rel_path, bytes).map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Deletes a file or folder at `rel_path`.
-    pub fn delete_path(&self, rel_path: &str) -> Result<(), String> {
-        match self {
-            Self::Local(root) => {
-                let target = root.join(rel_path);
-                if target.is_dir() {
-                    std::fs::remove_dir_all(target).map_err(|e| e.to_string())
-                } else {
-                    std::fs::remove_file(target).map_err(|e| e.to_string())
-                }
-            }
-            Self::Isolated(client) => client.delete_path(rel_path).map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Searches workspace files for `query`.
-    pub fn search_grep(&self, query: &str, max_matches: usize) -> Result<Vec<SearchMatch>, String> {
-        match self {
-            Self::Local(_) => Ok(Vec::new()),
-            Self::Isolated(client) => client
-                .search_grep(query, max_matches)
-                .map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Returns git status entries from inside the isolated container (empty for Local,
-    /// which continues using `korupsi-git` directly).
-    pub fn git_status(&self) -> Result<Vec<GitStatusEntry>, String> {
-        match self {
-            Self::Local(_) => Ok(Vec::new()),
-            Self::Isolated(client) => client.git_status().map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Returns unified git diff from inside the isolated container.
-    pub fn git_diff(&self, staged: bool) -> Result<String, String> {
-        match self {
-            Self::Local(_) => Ok(String::new()),
-            Self::Isolated(client) => client.git_diff(staged).map_err(|e| e.to_string()),
-        }
-    }
-
-    /// Returns TCP listening ports discovered inside the container.
-    pub fn listening_ports(&self) -> Result<Vec<ListeningPort>, String> {
-        match self {
-            Self::Local(_) => Ok(Vec::new()),
-            Self::Isolated(client) => client.listening_ports().map_err(|e| e.to_string()),
-        }
-    }
-}
-
-fn list_local_dir(root: &Path, rel_path: &str) -> Result<Vec<FsEntry>, String> {
-    let dir = if rel_path.is_empty() || rel_path == "." {
-        root.to_path_buf()
-    } else {
-        root.join(rel_path)
-    };
-    let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
-    let mut entries = Vec::new();
-    for item in read.flatten() {
-        let name = item.file_name().to_string_lossy().into_owned();
-        if matches!(name.as_str(), ".git" | ".DS_Store" | ".hg" | ".svn" | "Thumbs.db") {
-            continue;
-        }
-        let path = item.path();
-        let Ok(meta) = std::fs::metadata(&path) else { continue };
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        entries.push(FsEntry {
-            name,
-            rel_path: rel,
-            is_dir: meta.is_dir(),
-            size: if meta.is_file() { meta.len() } else { 0 },
-            ignored: false,
-        });
-    }
-    entries.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
-    Ok(entries)
-}

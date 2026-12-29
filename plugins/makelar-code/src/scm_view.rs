@@ -652,7 +652,7 @@ pub fn item_from_url(url: &str) -> Option<crate::session_meta::LinkedItem> {
     }
     let parts: Vec<&str> = url.trim_end_matches('/').split('/').collect();
     let last = *parts.last()?;
-    let has = |seg: &str| parts.iter().any(|p| *p == seg);
+    let has = |seg: &str| parts.contains(&seg);
     let (kind, provider, key) = if url.contains("linear.app") && has("issue") {
         let i = parts.iter().position(|p| *p == "issue")?;
         ("issue", "linear", parts.get(i + 1)?.to_string())

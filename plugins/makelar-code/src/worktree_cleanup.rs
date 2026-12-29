@@ -119,14 +119,14 @@ pub fn pr_merged_cached(dir: &Path) -> bool {
     use std::time::{Duration, Instant};
     static SEEN: OnceLock<Mutex<HashMap<std::path::PathBuf, (Instant, bool)>>> = OnceLock::new();
     let seen = SEEN.get_or_init(Default::default);
-    if let Some(&(at, merged)) = seen.lock().unwrap().get(dir) {
+    if let Some(&(at, merged)) = crate::lock(seen).get(dir) {
         // Merged stays merged.
         if merged || at.elapsed() < Duration::from_secs(600) {
             return merged;
         }
     }
     let merged = pr_merged(dir);
-    seen.lock().unwrap().insert(dir.to_path_buf(), (Instant::now(), merged));
+    crate::lock(seen).insert(dir.to_path_buf(), (Instant::now(), merged));
     merged
 }
 

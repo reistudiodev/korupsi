@@ -126,7 +126,6 @@ fn is_assignment(w: &str) -> bool {
 /// Words of each simple command (split at `;`, `&&`, `||`, `|`, `&` and
 /// new lines), and the `$(…)` / backtick bodies found in it. Heredoc
 /// bodies are data and left out. None on an open quote or substitution.
-#[allow(clippy::type_complexity)]
 fn split(line: &str) -> Option<Vec<(Vec<String>, Vec<String>)>> {
     let chars: Vec<char> = line.chars().collect();
     let mut parts = Vec::new();
@@ -209,8 +208,8 @@ fn split(line: &str) -> Option<Vec<(Vec<String>, Vec<String>)>> {
                 in_word = false;
             }
             // `<<EOF` / `<<-'EOF'`: the next word ends the body that starts on the next line.
-            if words.len() >= 2 && words[words.len() - 2].starts_with("<<") && words[words.len() - 2].trim_start_matches(['<', '-']).is_empty() {
-                let tag = words.pop().unwrap();
+            let bare_heredoc = matches!(words.as_slice(), [.., op, _] if op.starts_with("<<") && op.trim_start_matches(['<', '-']).is_empty());
+            if let Some(tag) = words.pop_if(|_| bare_heredoc) {
                 words.pop();
                 heredocs.push(tag);
             } else if let Some(last) = words.last().filter(|w| w.starts_with("<<") && w.len() > 2 && !w.starts_with("<<<")) {

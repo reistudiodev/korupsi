@@ -41,9 +41,7 @@ pub fn customize_view(s: &State) -> Node {
             .disabled(loading),
     );
     let sections = if is_claude { SECTIONS } else { UNIFIED_SECTIONS };
-    let active_section = if is_claude {
-        s.customize_section.as_str()
-    } else if UNIFIED_SECTIONS.iter().any(|(id, _)| *id == s.customize_section) {
+    let active_section = if is_claude || UNIFIED_SECTIONS.iter().any(|(id, _)| *id == s.customize_section) {
         s.customize_section.as_str()
     } else {
         "skills"

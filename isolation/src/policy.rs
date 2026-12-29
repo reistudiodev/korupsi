@@ -422,8 +422,7 @@ mod tests {
 
     #[test]
     fn rejects_root_user_and_forbidden_mounts() {
-        let mut cfg = IsolationConfig::default();
-        cfg.user = "0:0".into();
+        let mut cfg = IsolationConfig { user: "0:0".into(), ..IsolationConfig::default() };
         assert!(cfg.validate().is_err());
 
         cfg.user = "root".into();

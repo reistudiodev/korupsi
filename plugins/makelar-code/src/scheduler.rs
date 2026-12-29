@@ -220,6 +220,7 @@ pub fn validate_cron(expr: &str) -> Result<(), String> {
 
 /// Returns true if 5-field cron `expr` matches Unix timestamp `now_secs` in the
 /// local machine timezone and has not already run within the same minute.
+#[cfg(test)]
 pub fn is_due(expr: &str, now_secs: u64, last_run_at: u64) -> bool {
     is_due_with_tz(expr, now_secs, last_run_at, "")
 }
@@ -393,11 +394,11 @@ fn field_matches(field: &str, val: u32, lo: u32, hi: u32) -> bool {
             None => (part, 1),
         };
         if base == "*" {
-            return (val - lo) % step == 0;
+            return (val - lo).is_multiple_of(step);
         }
         if let Some((a, b)) = base.split_once('-') {
             let (Ok(x), Ok(y)) = (a.parse::<u32>(), b.parse::<u32>()) else { return false };
-            val >= x && val <= y && x >= lo && y <= hi && (val - x) % step == 0
+            val >= x && val <= y && x >= lo && y <= hi && (val - x).is_multiple_of(step)
         } else if let Ok(x) = base.parse::<u32>() {
             val == x && x >= lo && x <= hi
         } else {
@@ -407,7 +408,7 @@ fn field_matches(field: &str, val: u32, lo: u32, hi: u32) -> bool {
 }
 
 /// Converts Unix timestamp (seconds) to `(minute, hour, day, month, weekday 0=Sun..6=Sat)` UTC.
-#[allow(dead_code)]
+#[expect(dead_code, reason = "kept for showing a run time as cron fields")]
 pub fn unix_to_cron_parts(secs: u64) -> (u32, u32, u32, u32, u32) {
     unix_to_cron_parts_with_offset(secs, 0)
 }

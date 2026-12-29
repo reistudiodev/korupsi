@@ -1,3 +1,4 @@
+#![expect(clippy::unwrap_used, reason = "a build script fails the build by panicking")]
 fn main() {
     // Lucide icons as the `@lucide` Slint library (the macOS app's sidebar
     // uses the same outline style).

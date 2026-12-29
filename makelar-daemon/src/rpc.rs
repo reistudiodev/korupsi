@@ -21,12 +21,12 @@ pub fn run_once<W: Write>(
 ) -> Result<String, String> {
     let buffered: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let buf_cb = buffered.clone();
-    let emit: Arc<dyn Fn(&str, Value) + Send + Sync> = Arc::new(move |kind, payload| {
+    let emit: crate::daemon::EmitFn = Arc::new(move |kind, payload| {
         if let Ok(mut list) = buf_cb.lock() {
             list.push(json!({ "type": kind, "payload": payload }));
         }
     });
-    let approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync> =
+    let approve: crate::daemon::ApproveFn =
         Arc::new(|_, _| (true, None));
 
     if json_mode {
@@ -105,12 +105,12 @@ pub fn serve_rpc_io<R: BufRead, W: Write>(
                 };
                 let events: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
                 let ev_cb = events.clone();
-                let emit: Arc<dyn Fn(&str, Value) + Send + Sync> = Arc::new(move |kind, payload| {
+                let emit: crate::daemon::EmitFn = Arc::new(move |kind, payload| {
                     if let Ok(mut list) = ev_cb.lock() {
                         list.push(json!({ "kind": kind, "payload": payload }));
                     }
                 });
-                let approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync> =
+                let approve: crate::daemon::ApproveFn =
                     Arc::new(|_, _| (true, None));
                 match executor.execute_turn("rpc", &params, prompt, emit, approve) {
                     Ok(text) => {
@@ -149,8 +149,8 @@ mod tests {
             _sid: &str,
             _params: &CreateSessionParams,
             prompt: &str,
-            emit: Arc<dyn Fn(&str, Value) + Send + Sync>,
-            _approve: Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>,
+            emit: crate::daemon::EmitFn,
+            _approve: crate::daemon::ApproveFn,
         ) -> Result<String, String> {
             emit("delta", json!({ "text": format!("rpc:{prompt}") }));
             Ok(format!("rpc:{prompt}"))

@@ -2,6 +2,7 @@
 //! (`git_gutter`), and the commands on the change at the caret (go to the
 //! next or previous one, revert it).
 
+use korupsi_sync::LockExt;
 use std::sync::Arc;
 
 use editor_core::manager;
@@ -21,7 +22,7 @@ impl Editor {
             self.git_marks_at = None;
             return !std::mem::take(&mut self.git_marks).is_empty();
         };
-        let version = manager::global().lock().unwrap().version(id);
+        let version = manager::global().locked().version(id);
         // The text's version and which committed text: either changing
         // (an edit, a commit) redoes the diff.
         let key = version.map(|v| (v, Arc::as_ptr(&base) as usize));
@@ -43,7 +44,7 @@ impl Editor {
     pub fn update_blame(&mut self) -> bool {
         let (Some(id), Some(path)) = (self.id, self.path.clone()) else { return false };
         let (line, _) = self.caret();
-        let version = manager::global().lock().unwrap().version(id);
+        let version = manager::global().locked().version(id);
         if self.blame_for == Some((line, version)) {
             return false;
         }

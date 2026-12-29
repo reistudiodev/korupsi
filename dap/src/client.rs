@@ -3,6 +3,9 @@
 //! output and its exit arrive as [`DapEvent`]s on the callback, from a
 //! reader thread.
 
+use korupsi_sync::LockExt;
+
+use crate::error::{start, DapError};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -30,15 +33,15 @@ pub enum DapEvent {
 }
 
 /// The answer to one request: the response body, or the adapter's error.
-pub struct Pending(Receiver<Result<Value, String>>);
+pub struct Pending(Receiver<Result<Value, DapError>>);
 
 impl Pending {
-    pub fn wait(self) -> Result<Value, String> {
-        self.0.recv().unwrap_or_else(|_| Err("The debug adapter has exited.".into()))
+    pub fn wait(self) -> Result<Value, DapError> {
+        self.0.recv().unwrap_or(Err(DapError::Exited))
     }
 
-    pub fn wait_timeout(self, timeout: Duration) -> Result<Value, String> {
-        self.0.recv_timeout(timeout).unwrap_or_else(|_| Err("The debug adapter didn't answer.".into()))
+    pub fn wait_timeout(self, timeout: Duration) -> Result<Value, DapError> {
+        self.0.recv_timeout(timeout).unwrap_or(Err(DapError::Timeout))
     }
 }
 
@@ -46,7 +49,7 @@ type Callback = Arc<dyn Fn(DapEvent) + Send + Sync>;
 
 struct Shared {
     seq: i64,
-    pending: HashMap<i64, Sender<Result<Value, String>>>,
+    pending: HashMap<i64, Sender<Result<Value, DapError>>>,
     finished: bool,
     exited_notified: bool,
     stderr_tail: Vec<u8>,
@@ -65,9 +68,9 @@ impl DapClient {
         cwd: &std::path::Path,
         env: &HashMap<String, String>,
         on_event: impl Fn(DapEvent) + Send + Sync + 'static,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, DapError> {
         let on_event: Callback = Arc::new(on_event);
-        let port = if adapter.is_tcp { Some(crate::env::free_port().ok_or("No free local port for the debug adapter.")?) } else { None };
+        let port = if adapter.is_tcp { Some(crate::env::free_port().ok_or_else(|| start("No free local port for the debug adapter."))?) } else { None };
         let args: Vec<String> = adapter
             .args
             .iter()
@@ -79,7 +82,7 @@ impl DapClient {
         if cwd.is_dir() {
             cmd.current_dir(cwd);
         }
-        let mut child = cmd.spawn().map_err(|e| format!("The debug adapter couldn't start: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| DapError::Start { what: format!("The debug adapter couldn't start: {e}"), source: Some(e) })?;
         let shared = Arc::new(Mutex::new(Shared {
             seq: 0,
             pending: HashMap::new(),
@@ -88,19 +91,19 @@ impl DapClient {
             stderr_tail: Vec::new(),
         }));
 
-        let stderr = child.stderr.take().unwrap();
+        let stderr = child.stderr.take().ok_or_else(|| start("The debug adapter started without a stderr pipe."))?;
         spawn_reader(stderr, shared.clone(), on_event.clone(), Mode::Log { is_error: true });
-        let stdout = child.stdout.take().unwrap();
+        let stdout = child.stdout.take().ok_or_else(|| start("The debug adapter started without a stdout pipe."))?;
         let writer: Box<dyn Write + Send> = match port {
             None => {
                 spawn_reader(stdout, shared.clone(), on_event.clone(), Mode::Protocol);
-                Box::new(child.stdin.take().unwrap())
+                Box::new(child.stdin.take().ok_or_else(|| start("The debug adapter started without a stdin pipe."))?)
             }
             Some(port) => {
                 // Over TCP, stdout is just log output.
                 spawn_reader(stdout, shared.clone(), on_event.clone(), Mode::Log { is_error: false });
                 let stream = connect(port, &mut child)?;
-                spawn_reader(stream.try_clone().map_err(|e| e.to_string())?, shared.clone(), on_event, Mode::Protocol);
+                spawn_reader(stream.try_clone().map_err(|e| DapError::Start { what: e.to_string(), source: Some(e) })?, shared.clone(), on_event, Mode::Protocol);
                 Box::new(stream)
             }
         };
@@ -108,16 +111,16 @@ impl DapClient {
     }
 
     pub fn pid(&self) -> Option<u32> {
-        self.child.lock().unwrap().as_ref().map(Child::id)
+        self.child.locked().as_ref().map(Child::id)
     }
 
     /// Sends a request; the answer comes through the returned [`Pending`].
     pub fn begin(&self, command: &str, arguments: Value) -> Pending {
         let (tx, rx) = mpsc::channel();
         let seq = {
-            let mut s = self.shared.lock().unwrap();
+            let mut s = self.shared.locked();
             if s.finished {
-                let _ = tx.send(Err("The debug adapter has exited.".into()));
+                let _ = tx.send(Err(DapError::Exited));
                 return Pending(rx);
             }
             s.seq += 1;
@@ -130,14 +133,14 @@ impl DapClient {
     }
 
     /// Sends a request and waits for its answer.
-    pub fn request(&self, command: &str, arguments: Value) -> Result<Value, String> {
+    pub fn request(&self, command: &str, arguments: Value) -> Result<Value, DapError> {
         self.begin(command, arguments).wait()
     }
 
     /// Answers a reverse request.
     pub fn respond(&self, request: &Value, success: bool, body: Value, message: Option<&str>) {
         let seq = {
-            let mut s = self.shared.lock().unwrap();
+            let mut s = self.shared.locked();
             s.seq += 1;
             s.seq
         };
@@ -152,13 +155,13 @@ impl DapClient {
     }
 
     fn send(&self, message: &Value) {
-        let mut w = self.writer.lock().unwrap();
+        let mut w = self.writer.locked();
         let _ = w.write_all(&encode(message)).and_then(|_| w.flush());
     }
 
     /// Stops the adapter and what it started.
     pub fn terminate(&self) {
-        if let Some(mut child) = self.child.lock().unwrap().take() {
+        if let Some(mut child) = self.child.locked().take() {
             if child.try_wait().ok().flatten().is_none() {
                 crate::env::kill_tree(child.id());
                 let deadline = Instant::now() + Duration::from_secs(2);
@@ -179,7 +182,7 @@ impl Drop for DapClient {
     }
 }
 
-fn connect(port: u16, child: &mut Child) -> Result<TcpStream, String> {
+fn connect(port: u16, child: &mut Child) -> Result<TcpStream, DapError> {
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if child.try_wait().ok().flatten().is_some() {
@@ -190,7 +193,7 @@ fn connect(port: u16, child: &mut Child) -> Result<TcpStream, String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!("The debug adapter didn't open port {port}."))
+    Err(start(format!("The debug adapter didn't open port {port}.")))
 }
 
 enum Mode {
@@ -210,7 +213,7 @@ fn spawn_reader(mut source: impl Read + Send + 'static, shared: Arc<Mutex<Shared
             match mode {
                 Mode::Log { is_error } => {
                     if is_error {
-                        let mut s = shared.lock().unwrap();
+                        let mut s = shared.locked();
                         s.stderr_tail.extend_from_slice(&buf[..n]);
                         let len = s.stderr_tail.len();
                         if len > 4096 {
@@ -236,15 +239,17 @@ fn dispatch(message: Value, shared: &Mutex<Shared>, on_event: &Callback) {
     match message["type"].as_str() {
         Some("response") => {
             let Some(seq) = message["request_seq"].as_i64() else { return };
-            let Some(tx) = shared.lock().unwrap().pending.remove(&seq) else { return };
+            let Some(tx) = shared.locked().pending.remove(&seq) else { return };
             let result = if message["success"].as_bool() == Some(true) {
                 Ok(message.get("body").cloned().unwrap_or_else(|| json!({})))
             } else {
-                Err(message["body"]["error"]["format"]
-                    .as_str()
-                    .or(message["message"].as_str())
-                    .unwrap_or("The debug adapter reported an error.")
-                    .to_owned())
+                Err(DapError::Adapter(
+                    message["body"]["error"]["format"]
+                        .as_str()
+                        .or(message["message"].as_str())
+                        .unwrap_or("The debug adapter reported an error.")
+                        .to_owned(),
+                ))
             };
             let _ = tx.send(result);
         }
@@ -259,18 +264,18 @@ fn dispatch(message: Value, shared: &Mutex<Shared>, on_event: &Callback) {
 
 fn fail_pending(shared: &Mutex<Shared>) {
     let waiting = {
-        let mut s = shared.lock().unwrap();
+        let mut s = shared.locked();
         s.finished = true;
         std::mem::take(&mut s.pending)
     };
     for tx in waiting.into_values() {
-        let _ = tx.send(Err("The debug adapter has exited.".into()));
+        let _ = tx.send(Err(DapError::Exited));
     }
 }
 
 fn finish(shared: &Mutex<Shared>, on_event: &Callback) {
     let (waiting, tail) = {
-        let mut s = shared.lock().unwrap();
+        let mut s = shared.locked();
         if s.exited_notified {
             return;
         }
@@ -280,7 +285,7 @@ fn finish(shared: &Mutex<Shared>, on_event: &Callback) {
         (std::mem::take(&mut s.pending), tail)
     };
     for tx in waiting.into_values() {
-        let _ = tx.send(Err("The debug adapter has exited.".into()));
+        let _ = tx.send(Err(DapError::Exited));
     }
     on_event(DapEvent::Exited { stderr_tail: tail });
 }

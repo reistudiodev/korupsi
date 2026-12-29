@@ -27,3 +27,6 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 [dev-dependencies]
 # A real Connect Phone bridge to link with (linked.rs tests).
 korupsi-phone = { path = "../phone" }
+
+[lints]
+workspace = true

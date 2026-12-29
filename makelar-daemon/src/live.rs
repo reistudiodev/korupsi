@@ -18,7 +18,7 @@ use agent_runtime::host_tools::{self, HostContext, TaskRegistry};
 use agent_runtime::op::Reply;
 use agent_runtime::openai_compat::{find_api_provider, ApiProtocol, ApiTools, OpenAiCompatEngine, OpenAiCompatOptions};
 use agent_runtime::sandbox::SandboxPolicy;
-use agent_runtime::{Event, Op, RuntimeEngine};
+use agent_runtime::{Event, Op, RuntimeEngine, RuntimeKind};
 use serde_json::{json, Value};
 
 use crate::daemon::TurnExecutor;
@@ -28,8 +28,8 @@ use crate::protocol::CreateSessionParams;
 /// work for a long time; a stuck one is stopped with `session/stop`.
 const TURN_LIMIT: Duration = Duration::from_secs(60 * 60);
 
-type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
-type Approve = Arc<dyn Fn(&str, Value) -> (bool, Option<String>) + Send + Sync>;
+type Emit = crate::daemon::EmitFn;
+type Approve = crate::daemon::ApproveFn;
 
 /// Which program runs a session's turns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,9 +41,9 @@ pub enum Family {
 
 impl Family {
     pub fn of(engine: &str) -> Family {
-        match engine.trim().to_ascii_lowercase().as_str() {
-            "claude" | "claude-code" | "claude_code" | "claudecode" => Family::Claude,
-            "codex" | "codex-cli" => Family::Codex,
+        match RuntimeKind::from_id(engine) {
+            Some(RuntimeKind::Claude) => Family::Claude,
+            Some(RuntimeKind::Codex) => Family::Codex,
             _ => Family::Api,
         }
     }
@@ -169,7 +169,7 @@ impl LiveExecutor {
                 };
                 RuntimeEngine::Codex(CodexEngine::start(options, on_event, on_exit)?)
             }
-            Family::Api => RuntimeEngine::Api(OpenAiCompatEngine::start(api_options(params, cwd), on_event)?),
+            Family::Api => RuntimeEngine::Api(Box::new(OpenAiCompatEngine::start(api_options(params, cwd), on_event)?)),
         };
         let engine = Arc::new(engine);
         if let Ok(mut s) = slot.lock() {
@@ -220,13 +220,12 @@ impl TurnExecutor for LiveExecutor {
 /// Turns the engine's events into daemon events for the running turn.
 fn event_handler(shared: Arc<Shared>, engine: Arc<Mutex<Option<std::sync::Weak<RuntimeEngine>>>>) -> impl Fn(Event) + Send + 'static {
     move |ev: Event| match ev {
-        Event::Init { session_id, .. } => {
-            if !session_id.is_empty() {
+        Event::Init { session_id, .. }
+            if !session_id.is_empty() => {
                 if let Ok(mut r) = shared.resume.lock() {
                     *r = Some(session_id);
                 }
             }
-        }
         Event::TextDelta(t) => {
             if let Ok(mut turn) = shared.turn.lock() {
                 if let Some(turn) = turn.as_mut() {

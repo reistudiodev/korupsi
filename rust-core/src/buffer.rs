@@ -32,7 +32,7 @@ pub enum BufferStaleness {
 /// Swift only keeps a cache for the active tab. Fields for later phases are
 /// present from the start so they don't need a struct migration.
 pub(crate) struct BufferEntry {
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "kept for debugging; the manager keys buffers by id")]
     pub id: BufferId,
     pub base_rope: Rope,
     /// Shadow buffer for AI streaming transactions.
@@ -285,6 +285,7 @@ fn find_newline_simd(bytes: &[u8], start: usize) -> Option<usize> {
         return None;
     }
     let slice = &bytes[start..];
+    // SAFETY: `memchr` reads `slice.len()` bytes of a live slice.
     let ptr = unsafe {
         libc::memchr(
             slice.as_ptr() as *const libc::c_void,
@@ -295,6 +296,7 @@ fn find_newline_simd(bytes: &[u8], start: usize) -> Option<usize> {
     if ptr.is_null() {
         None
     } else {
+        // SAFETY: `memchr` returned a pointer into `slice`, so both are in one allocation.
         let offset = unsafe { (ptr as *const u8).offset_from(slice.as_ptr()) as usize };
         Some(start + offset)
     }
@@ -366,7 +368,8 @@ pub(crate) fn build_rope_from_bytes(bytes: &[u8]) -> Option<(Rope, u64)> {
                 Some((sub_rope, sub_max))
             }));
         }
-        handles.into_iter().map(|h| h.join().unwrap()).collect()
+        // A chunk whose thread panicked counts as one that failed to decode.
+        handles.into_iter().map(|h| h.join().ok().flatten()).collect()
     });
 
     let mut iter = results.into_iter();

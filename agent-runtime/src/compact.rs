@@ -184,6 +184,19 @@ fn extract_message_text(msg: &Value) -> String {
     String::new()
 }
 
+/// Whether background compaction should run based on token fill ratio.
+pub fn should_compact_in_background(tokens: u64, window: u64, threshold: f64) -> bool {
+    window > 0 && (tokens as f64 / window as f64) >= threshold
+}
+
+/// Non-blocking background compaction: prunes old tool outputs
+/// and replaces older turns with an extractive `<compacted-context>` pair.
+pub fn background_compact(protocol: ApiProtocol, messages: &mut [Value], keep_tail: usize) -> Vec<Value> {
+    prune_old_tool_outputs(messages, keep_tail, 1024);
+    let summary = extractive_summary(messages);
+    compact_messages_with_summary(protocol, messages, &summary, keep_tail)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,17 +245,4 @@ mod tests {
         assert!(compacted.len() < 12);
         assert!(compacted[0]["content"].as_str().unwrap().contains("<compacted-context>"));
     }
-}
-
-/// Whether background compaction should run based on token fill ratio.
-pub fn should_compact_in_background(tokens: u64, window: u64, threshold: f64) -> bool {
-    window > 0 && (tokens as f64 / window as f64) >= threshold
-}
-
-/// Non-blocking background compaction: prunes old tool outputs
-/// and replaces older turns with an extractive `<compacted-context>` pair.
-pub fn background_compact(protocol: ApiProtocol, messages: &mut [Value], keep_tail: usize) -> Vec<Value> {
-    prune_old_tool_outputs(messages, keep_tail, 1024);
-    let summary = extractive_summary(messages);
-    compact_messages_with_summary(protocol, messages, &summary, keep_tail)
 }

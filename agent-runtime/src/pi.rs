@@ -73,7 +73,7 @@ pub fn is_available(custom_path: Option<&str>) -> bool {
     pi::locate(custom_path).is_ok()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate pi launch setting")]
 pub fn start(
     settings: &Settings,
     api_key: Option<&str>,

@@ -2,7 +2,7 @@
 //! with the panel: the webhook receiver (E3/E4) and its coalesce flush,
 //! the durable workflow pump (E5) and the worktree cleanup sweep (D3).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -379,7 +379,3 @@ fn sweep(ctx: &Ctx) {
     }
 }
 
-/// The ids of running durable runs (for the page).
-pub fn running_ids() -> HashSet<String> {
-    lock(&RUNNING).as_ref().map(|m| m.keys().cloned().collect()).unwrap_or_default()
-}

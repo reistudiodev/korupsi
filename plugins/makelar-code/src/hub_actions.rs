@@ -342,7 +342,7 @@ impl ClaudePanel {
                     let vault = korupsi_vault::Vault::open(data.join("vault"), "makelar-code");
                     let saved = if token.is_empty() { vault.delete(BITBUCKET_SECRET).map(|_| String::new()) } else { vault.set(BITBUCKET_SECRET, &token) };
                     if let Err(e) = saved {
-                        lock(&self.state).scm.message = Some((e, true));
+                        lock(&self.state).scm.message = Some((e.to_string(), true));
                         return;
                     }
                 }
@@ -360,7 +360,7 @@ impl ClaudePanel {
                     let vault = korupsi_vault::Vault::open(data.join("vault"), "makelar-code");
                     let saved = if token.is_empty() { vault.delete(kind.secret()).map(|_| String::new()) } else { vault.set(kind.secret(), &token) };
                     if let Err(e) = saved {
-                        lock(&self.state).scm.message = Some((e, true));
+                        lock(&self.state).scm.message = Some((e.to_string(), true));
                         return;
                     }
                 }
@@ -1500,7 +1500,7 @@ impl ClaudePanel {
             let Some(data) = data_dir(&s) else { return };
             let log = crate::extras::log_path(&data);
             let mut procs: Vec<(String, u64)> = crate::diagnostics::processes().into_iter().map(|p| (p.command, p.rss_kb / 1024)).collect();
-            procs.sort_by(|a, b| b.1.cmp(&a.1));
+            procs.sort_by_key(|p| std::cmp::Reverse(p.1));
             let facts = crate::triage::Facts {
                 plugin_version: env!("CARGO_PKG_VERSION").into(),
                 os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
@@ -1535,7 +1535,7 @@ impl ClaudePanel {
     /// `/webhooks`, `/workflows`, `/cleanup`. True if `text` was one.
     pub(crate) fn hub_command(&mut self, text: &str) -> bool {
         use crate::automation_view::Tab as AutoTab;
-        let cmd = text.trim().split_whitespace().next().unwrap_or_default();
+        let cmd = text.split_whitespace().next().unwrap_or_default();
         match cmd {
             "/scm" | "/diff" => self.open_scm(Tab::Changes),
             "/pr" | "/prs" => self.open_scm(Tab::PullRequests),
@@ -1558,7 +1558,7 @@ impl ClaudePanel {
             "/merge" => self.merge_back(),
             "/tools" => self.tools_command(text.trim().strip_prefix("/tools").unwrap_or_default()),
             "/fanout" => self.fan_out(text.trim().strip_prefix("/fanout").unwrap_or_default()),
-            "/link" | "/unlink" => self.link_command(cmd == "/unlink", text.trim().split_whitespace().skip(1).collect()),
+            "/link" | "/unlink" => self.link_command(cmd == "/unlink", text.split_whitespace().skip(1).collect()),
             _ => return false,
         }
         true

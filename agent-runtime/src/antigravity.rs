@@ -327,7 +327,7 @@ pub fn panel_mode(agent_mode: &str) -> Option<&'static str> {
 /// Starts `agy` with `install`, `model`, `effort`, and permission mode `mode`
 /// for `workspace`, continuing conversation `resume`. Events reach `on_event`
 /// on a thread of their own, never inside `send`.
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate agy launch setting")]
 pub fn start_with_install(
     install: &agy::Install,
     api_key: Option<&str>,
@@ -346,7 +346,7 @@ pub fn start_with_install(
 
 /// Starts `agy` with an optional persona/memory prompt injected on the first
 /// turn of a fresh conversation (`resume.is_none()`).
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate agy launch setting")]
 pub fn start_with_install_and_persona(
     install: &agy::Install,
     api_key: Option<&str>,

@@ -39,6 +39,7 @@ impl TreeNode {
         .to_string()
     }
 
+    #[cfg(test)]
     fn from_json(v: &serde_json::Value) -> Option<Self> {
         Some(Self {
             id: v["id"].as_str()?.to_string(),
@@ -86,6 +87,7 @@ impl SessionTree {
 
     /// Loads a DAG JSONL tree (backwards-compatible with flat linear JSONL
     /// records that have no `id`/`parentId`).
+    #[cfg(test)]
     pub fn load(path: &Path) -> Self {
         let Ok(raw) = fs::read_to_string(path) else {
             return Self::default();

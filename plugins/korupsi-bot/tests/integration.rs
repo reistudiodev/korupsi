@@ -5,6 +5,7 @@
 //! 2. Drives the compiled `korupsi-bot --harness-mcp --bot-id chief-of-staff`
 //!    stdio subprocess over MCP JSON-RPC 2.0 (initialize -> ping -> tools/list).
 //! 3. Replays sanitized Codex JSONL fixture through `agent-runtime`.
+#![expect(clippy::unwrap_used, reason = "integration test: a failed step fails the test")]
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;

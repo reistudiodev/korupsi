@@ -7,6 +7,7 @@ edition.workspace = true
 description = "Library for writing Korupsi plugins: the stdio JSON-RPC loop and UI helpers."
 
 [dependencies]
+thiserror = "2"
 serde.workspace = true
 serde_json.workspace = true
 # The Trash / Recycle Bin / freedesktop trash.
@@ -16,3 +17,6 @@ dunce = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+[lints]
+workspace = true

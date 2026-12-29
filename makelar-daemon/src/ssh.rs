@@ -189,8 +189,8 @@ mod tests {
     fn environments_are_kept_with_their_tunnel() {
         let dir = std::env::temp_dir().join(format!("makelar_ssh_{}", std::process::id()));
         let e = Env { host: "me@box".into(), local_port: 50123, token: "t".repeat(64), pid: 0 };
-        save(&dir, &[e.clone()]).unwrap();
-        assert_eq!(list(&dir), [e.clone()]);
+        save(&dir, std::slice::from_ref(&e)).unwrap();
+        assert_eq!(list(&dir), std::slice::from_ref(&e));
         assert!(e.mcp_url().starts_with("http://127.0.0.1:50123/mcp?token=ttt"));
         assert_eq!(stop(&dir, "me@box").unwrap().host, "me@box");
         assert!(list(&dir).is_empty());

@@ -88,7 +88,7 @@ pub fn search_all_projects(data_dir: Option<&Path>, query: &str, limit: usize) -
             hits.push(hit);
         }
     }
-    hits.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+    hits.sort_by_key(|h| std::cmp::Reverse(h.timestamp));
     hits.truncate(limit);
     hits
 }

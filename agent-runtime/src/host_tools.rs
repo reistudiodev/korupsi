@@ -698,7 +698,7 @@ fn preview_server(args: &Value, cwd: &Path) -> Result<String, String> {
         "stop_all" => Ok(format!("Stopped {} dev server(s).", preview::stop_all(cwd))),
         "logs" => {
             let lines = args["lines"].as_u64().unwrap_or(60).clamp(1, 400) as usize;
-            preview::logs(cwd, name()?, lines).map(cap)
+            Ok(cap(preview::logs(cwd, name()?, lines)?))
         }
         other => Err(format!("Unknown action `{other}`: use list, start, stop, stop_all or logs.")),
     }

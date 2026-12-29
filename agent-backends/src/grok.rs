@@ -404,10 +404,12 @@ mod tests {
     }
 
     fn settings(provider: &str, api_type: Option<&str>, base_url: Option<&str>) -> Settings {
-        let mut s = Settings::default();
-        s.provider = provider.into();
-        s.api_type = api_type.map(str::to_string);
-        s.base_url = base_url.map(str::to_string);
+        let mut s = Settings {
+            provider: provider.into(),
+            api_type: api_type.map(str::to_string),
+            base_url: base_url.map(str::to_string),
+            ..Settings::default()
+        };
         s.model = "deepseek-v4-flash".into();
         s
     }

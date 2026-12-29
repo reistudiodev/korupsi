@@ -737,6 +737,31 @@ const SCREEN_ONLY: &[&str] = &[
     "toggle_settings", "settings_provider", "settings_pane", "toggle_customize", "customize_section", "hook_event", "skill_query",
 ];
 
+
+/// Settings ▸ General ▸ Voice: the engine and its options,
+/// and whether what it needs is there.
+fn voice_value(s: &State) -> Value {
+    use crate::voice;
+    let c = crate::settings::voice_config(s.workspace.as_deref());
+    json!({
+        "engine": c.engine.id(),
+        "engines": voice::Engine::ALL.iter().map(|e| json!([e.id(), e.label()])).collect::<Vec<_>>(),
+        "model": c.model,
+        "models": voice::MODELS.iter().map(|(id, label)| json!([id, label])).collect::<Vec<_>>(),
+        "modelReady": voice::model_path(&c.model).is_file(),
+        "whisper": voice::whisper_cli().map(|p| p.to_string_lossy().into_owned()),
+        "language": c.language,
+        "translate": c.translate,
+        "dictionary": c.dictionary,
+        "cleanup": c.cleanup,
+        "cloudUrl": c.cloud_url,
+        "cloudModel": c.cloud_model,
+        "cloudKey": c.engine == voice::Engine::Cloud && voice::key_saved(),
+        "busy": s.voice_busy,
+        "outcome": outcome(&s.voice_outcome),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -915,29 +940,4 @@ mod tests {
         set_shown(false, false);
         assert!(!is_shown() && !is_customize_shown());
     }
-}
-
-
-/// Settings ▸ General ▸ Voice: the engine and its options,
-/// and whether what it needs is there.
-fn voice_value(s: &State) -> Value {
-    use crate::voice;
-    let c = crate::settings::voice_config(s.workspace.as_deref());
-    json!({
-        "engine": c.engine.id(),
-        "engines": voice::Engine::ALL.iter().map(|e| json!([e.id(), e.label()])).collect::<Vec<_>>(),
-        "model": c.model,
-        "models": voice::MODELS.iter().map(|(id, label)| json!([id, label])).collect::<Vec<_>>(),
-        "modelReady": voice::model_path(&c.model).is_file(),
-        "whisper": voice::whisper_cli().map(|p| p.to_string_lossy().into_owned()),
-        "language": c.language,
-        "translate": c.translate,
-        "dictionary": c.dictionary,
-        "cleanup": c.cleanup,
-        "cloudUrl": c.cloud_url,
-        "cloudModel": c.cloud_model,
-        "cloudKey": c.engine == voice::Engine::Cloud && voice::key_saved(),
-        "busy": s.voice_busy,
-        "outcome": outcome(&s.voice_outcome),
-    })
 }

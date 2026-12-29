@@ -13,11 +13,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::thread::LocalKey;
 
+/// Drops one window's value of a `window_local!` static.
+type Forget = Box<dyn Fn(u32)>;
+
 thread_local! {
     static CURRENT: Cell<u32> = const { Cell::new(0) };
     static NEXT: Cell<u32> = const { Cell::new(1) };
     /// Each `window_local!` static's way to drop a window's value.
-    static FORGETS: RefCell<Vec<Box<dyn Fn(u32)>>> = const { RefCell::new(Vec::new()) };
+    static FORGETS: RefCell<Vec<Forget>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The window the event loop is in now (0 in tests: one window).
@@ -194,8 +197,9 @@ impl WeakApp {
         Some(app)
     }
 
+    /// The window; its callbacks only run while it is open.
     pub fn unwrap(&self) -> crate::AppWindow {
-        self.upgrade().unwrap()
+        self.upgrade().expect("a window's callback ran after the window closed")
     }
 
     /// From another thread: `f` runs on the UI thread in the window.

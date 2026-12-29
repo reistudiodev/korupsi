@@ -40,6 +40,7 @@ pub enum ItemKind {
     Notice { text: String, is_error: bool },
     /// A side question (`/btw …`): answered from the conversation without
     /// becoming part of it. `answer` None while waiting.
+    #[expect(dead_code, reason = "rows of the old inline /btw; side_chat.rs answers it now")]
     Aside { question: String, answer: Option<String>, failed: bool },
 }
 
@@ -249,6 +250,12 @@ pub struct ForkPoint {
     /// fork's own, moved up after each merge.
     pub after: Option<String>,
 }
+
+/// `/status` sections: (title, (label, value) rows).
+pub type StatusRows = Vec<(String, Vec<(String, String)>)>;
+
+/// Turns an effort level into the action that sets it.
+type EffortAction = Box<dyn Fn(&str) -> String>;
 
 #[derive(Debug, Default)]
 pub struct State {
@@ -672,7 +679,7 @@ pub struct State {
     pub history_grouping: Option<String>,
     /// Settings: the sandbox, `/status`, Claude in Chrome, fast mode.
     pub sandbox: Option<crate::extras::Sandbox>,
-    pub status_rows: Option<Vec<(String, Vec<(String, String)>)>>,
+    pub status_rows: Option<StatusRows>,
     pub chrome: Option<crate::extras::Chrome>,
     /// Fast mode: "on" / "off", and why it can't be turned on.
     pub fast_mode: Option<(String, Option<String>)>,
@@ -813,7 +820,7 @@ impl State {
     /// an engine without levels. Claude's "default" counts as Medium (else
     /// the middle level).
     pub fn effort_step(&self, up: bool) -> Option<(String, String)> {
-        let (levels, current, action): (Vec<String>, String, Box<dyn Fn(&str) -> String>) = if self.engine == EngineKind::Antigravity {
+        let (levels, current, action): (Vec<String>, String, EffortAction) = if self.engine == EngineKind::Antigravity {
             let id = antigravity::agy::normalize_model_id(&self.antigravity_model);
             let current = self.agy_effort_for(&id);
             (self.agy_efforts(&id), current, Box::new(move |e| format!("agy_pick:{id}@{e}")))
@@ -2458,6 +2465,14 @@ impl State {
         self.tasks.iter().find(|t| t.tool_use_id == tool_use_id)
     }
 
+    /// The engine's process ended (or another took its place): what it ran
+    /// in the background ends with it, and no `task_notification` will say so.
+    pub fn end_background_tasks(&mut self) {
+        for task in self.tasks.iter_mut().filter(|t| t.running()) {
+            task.status = "stopped".into();
+        }
+    }
+
     /// Tasks still running in the background.
     pub fn background_running(&self) -> usize {
         self.tasks.iter().filter(|t| t.running() && t.backgrounded).count()
@@ -3554,8 +3569,7 @@ mod tests {
 
     #[test]
     fn a_tab_runs_on_its_own_model_per_engine() {
-        let mut s = State::default();
-        s.antigravity_model = "gemini-4-neon".into();
+        let mut s = State { antigravity_model: "gemini-4-neon".into(), ..State::default() };
         assert_eq!(s.model_for(EngineKind::Antigravity), "gemini-4-neon");
         assert_eq!(s.model_for(EngineKind::Codex), "default");
         assert_eq!(s.model_for(EngineKind::Api), "", "its model is in its own settings");
@@ -3571,8 +3585,7 @@ mod tests {
     #[test]
     fn a_waiting_message_asks_claude_to_background_a_long_command() {
         use std::time::Duration;
-        let mut s = State::default();
-        s.caps = crate::agent::caps::Capabilities::claude();
+        let mut s = State { caps: crate::agent::caps::Capabilities::claude(), ..State::default() };
         s.begin_turn("Build it".into(), Vec::new(), None);
         s.apply(Event::TaskStarted { task_id: "b1".into(), tool_use_id: "t1".into(), description: "cargo build".into(), kind: "local_bash".into(), backgrounded: false });
         let t0 = Instant::now();
@@ -3612,6 +3625,18 @@ mod tests {
         let id = wire(&ask)["request_id"].as_str().unwrap().to_string();
         assert_eq!(state.apply(Event::ControlResponse { request_id: id, error: None, response: serde_json::json!({ "output": "finished", "truncated": true }) }), Change::Full);
         assert_eq!(state.task_output, Some(("b1".into(), "…\nfinished".into())));
+    }
+
+    #[test]
+    fn background_work_stops_showing_when_its_engine_ends() {
+        let mut state = State::default();
+        state.apply(Event::TaskStarted { task_id: "b1".into(), tool_use_id: "t1".into(), description: "cargo build".into(), kind: "local_bash".into(), backgrounded: true });
+        state.apply(Event::TaskStarted { task_id: "b2".into(), tool_use_id: "t2".into(), description: "tests".into(), kind: "local_bash".into(), backgrounded: true });
+        state.apply(Event::TaskStatus { task_id: "b2".into(), status: "completed".into(), output_file: None });
+        assert_eq!(state.background_running(), 1);
+        state.end_background_tasks();
+        assert_eq!(state.background_running(), 0, "no notification will come for b1");
+        assert_eq!(state.tasks[1].status, "completed", "a finished one keeps its status");
     }
 
     #[test]
@@ -3861,8 +3886,10 @@ mod tests {
 
     #[test]
     fn antigravity_offers_its_skills_on_slash() {
-        let mut state = State::default();
-        state.commands = vec![SlashCommand { name: "compact".into(), description: "Claude's.".into(), argument_hint: String::new() }];
+        let mut state = State {
+            commands: vec![SlashCommand { name: "compact".into(), description: "Claude's.".into(), argument_hint: String::new() }],
+            ..State::default()
+        };
         state.set_engine(EngineKind::Antigravity);
         state.agy_skills = vec![antigravity::skills::Skill {
             name: "deploy".into(),
@@ -3898,7 +3925,7 @@ mod tests {
         assert_eq!(s.limit_reset(now), (now + 90_000, true), "milliseconds too");
         s.weekly_resets_at = None;
         s.five_hour_resets_at = Some(now - 5);
-        assert_eq!(s.limit_reset(now).1, false, "a time gone by is no answer");
+        assert!(!s.limit_reset(now).1, "a time gone by is no answer");
     }
 
     #[test]

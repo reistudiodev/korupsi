@@ -146,6 +146,7 @@ mod imp {
 
     /// This app's bundle id, when run from a `.app`.
     pub fn own_id() -> Option<String> {
+        // SAFETY: Objective-C messages to AppKit objects on the main thread; every returned pointer is NULL-checked before use.
         unsafe {
             let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
             if bundle.is_null() {
@@ -160,6 +161,7 @@ mod imp {
     /// The bundle id of the app opening `scheme` links.
     pub fn handler(scheme: &str) -> Option<String> {
         let scheme = NSString::from_str(scheme);
+        // SAFETY: `scheme` is a live CFString (toll-free bridged NSString); the returned copy is ours to release.
         unsafe {
             // NSString is toll-free bridged with CFString; the copy is ours.
             let id = LSCopyDefaultHandlerForURLScheme(Retained::as_ptr(&scheme).cast());
@@ -169,6 +171,7 @@ mod imp {
 
     pub fn set_handler(scheme: &str, bundle_id: &str) -> Result<(), String> {
         let (scheme_s, id) = (NSString::from_str(scheme), NSString::from_str(bundle_id));
+        // SAFETY: both are live CFStrings (toll-free bridged NSStrings) for the call.
         let status = unsafe { LSSetDefaultHandlerForURLScheme(Retained::as_ptr(&scheme_s).cast(), Retained::as_ptr(&id).cast()) };
         if status == 0 { Ok(()) } else { Err(format!("macOS didn't change the {scheme} handler (error {status}).")) }
     }

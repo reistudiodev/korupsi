@@ -56,17 +56,67 @@ pub fn launch_file(root: &Path) -> Option<PathBuf> {
     [".korupsi/launch.json", ".claude/launch.json", ".vscode/launch.json"].into_iter().map(|f| root.join(f)).find(|f| f.is_file())
 }
 
+/// Why a preview couldn't be read, started or found.
+#[derive(Debug, thiserror::Error)]
+pub enum PreviewError {
+    #[error("Can't read {}: {source}", path.display())]
+    Read { path: PathBuf, source: std::io::Error },
+    /// launch.json isn't valid (`path`: the file, when it was read from one).
+    #[error("{}{reason}", path.as_ref().map(|p| format!("{}: ", p.display())).unwrap_or_default())]
+    Invalid { path: Option<PathBuf>, reason: String },
+    #[error("No preview configurations: add one with \"type\": \"preview\" to .korupsi/launch.json")]
+    NoConfigurations,
+    #[error("No preview configuration named `{name}` (there are: {})", known.join(", "))]
+    UnknownConfiguration { name: String, known: Vec<String> },
+    #[error("No home folder for the servers' state and logs")]
+    NoHome,
+    #[error("Can't write {}: {source}", path.display())]
+    Write { path: PathBuf, source: std::io::Error },
+    #[error("Can't start `{program}` in {}: {source}", cwd.display())]
+    Spawn { program: String, cwd: PathBuf, source: std::io::Error },
+    /// The server quit before its port answered; `log`: its last lines.
+    #[error("`{name}` exited at once:\n{log}")]
+    ExitedAtOnce { name: String, log: String },
+    #[error("`{0}` hasn't run here")]
+    NeverRan(String),
+}
+
+/// Callers that show errors as text can still use `?`.
+impl From<PreviewError> for String {
+    fn from(e: PreviewError) -> Self {
+        e.to_string()
+    }
+}
+
 /// The project's preview configurations (none without a launch.json).
-pub fn load(root: &Path) -> Result<Previews, String> {
+pub fn load(root: &Path) -> Result<Previews, PreviewError> {
     let Some(file) = launch_file(root) else { return Ok(Previews::default()) };
-    let text = std::fs::read_to_string(&file).map_err(|e| format!("Can't read {}: {e}", file.display()))?;
-    parse(&text).map_err(|e| format!("{}: {e}", file.display()))
+    let text = std::fs::read_to_string(&file).map_err(|source| PreviewError::Read { path: file.clone(), source })?;
+    parse(&text).map_err(|e| match e {
+        PreviewError::Invalid { reason, .. } => PreviewError::Invalid { path: Some(file), reason },
+        other => other,
+    })
 }
 
 /// The preview configurations in launch.json `text` (comments and
 /// trailing commas allowed, as VS Code's).
-pub fn parse(text: &str) -> Result<Previews, String> {
-    let value: Value = serde_json::from_str(&strip_jsonc(text)).map_err(|e| format!("not valid JSON ({e})"))?;
+///
+/// ```
+/// use korupsi_plugin_sdk::preview::{parse, PreviewError};
+///
+/// let previews = parse(r#"{
+///     // Only "preview" entries count.
+///     "configurations": [
+///         { "type": "preview", "name": "web", "runtimeArgs": ["run", "dev"], "port": 5173 },
+///         { "type": "node", "name": "server" },
+///     ],
+/// }"#)?;
+/// assert_eq!(previews.configs.len(), 1);
+/// assert_eq!((previews.configs[0].program.as_str(), previews.configs[0].port), ("npm", Some(5173)));
+/// # Ok::<(), PreviewError>(())
+/// ```
+pub fn parse(text: &str) -> Result<Previews, PreviewError> {
+    let value: Value = serde_json::from_str(&strip_jsonc(text)).map_err(|e| PreviewError::Invalid { path: None, reason: format!("not valid JSON ({e})") })?;
     let configs = value["configurations"]
         .as_array()
         .into_iter()
@@ -263,16 +313,16 @@ fn read_state(root: &Path) -> Vec<Running> {
         .collect()
 }
 
-fn write_state(root: &Path, servers: &[Running]) -> Result<(), String> {
-    let file = state_file(root).ok_or("No home folder for the servers' state")?;
+fn write_state(root: &Path, servers: &[Running]) -> Result<(), PreviewError> {
+    let file = state_file(root).ok_or(PreviewError::NoHome)?;
     if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir).map_err(|source| PreviewError::Write { path: dir.to_path_buf(), source })?;
     }
     let list: Vec<Value> = servers
         .iter()
         .map(|r| json!({ "name": r.name, "pid": r.pid, "port": r.port, "url": r.url, "log": r.log.to_string_lossy(), "started": r.started }))
         .collect();
-    std::fs::write(&file, serde_json::to_string_pretty(&list).unwrap_or_default()).map_err(|e| e.to_string())
+    std::fs::write(&file, serde_json::to_string_pretty(&list).unwrap_or_default()).map_err(|source| PreviewError::Write { path: file, source })
 }
 
 /// Whether process `pid` still runs.
@@ -280,6 +330,7 @@ fn alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // Signal 0: only asks whether it exists (and is ours).
+        // SAFETY: signal 0 only checks the pid.
         unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
     }
     #[cfg(not(unix))]
@@ -303,23 +354,23 @@ pub fn running(root: &Path) -> Vec<Running> {
 
 /// Starts configuration `name` of `root` (stopping a copy already running),
 /// its output to a log file; waits up to `wait` for its port to answer.
-pub fn start(root: &Path, name: &str, wait: Duration) -> Result<Running, String> {
+pub fn start(root: &Path, name: &str, wait: Duration) -> Result<Running, PreviewError> {
     let previews = load(root)?;
     let config = previews.configs.iter().find(|c| c.name == name).ok_or_else(|| {
         if previews.configs.is_empty() {
-            "No preview configurations: add one with \"type\": \"preview\" to .korupsi/launch.json".to_owned()
+            PreviewError::NoConfigurations
         } else {
-            format!("No preview configuration named `{name}` (there are: {})", previews.configs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", "))
+            PreviewError::UnknownConfiguration { name: name.to_owned(), known: previews.configs.iter().map(|c| c.name.clone()).collect() }
         }
     })?;
     let _ = stop(root, name);
     let port = choose_port(config.port, config.auto_port);
     let plan = plan(config, root, port);
-    let dir = state_dir(root).ok_or("No home folder for the server's log")?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir = state_dir(root).ok_or(PreviewError::NoHome)?;
+    std::fs::create_dir_all(&dir).map_err(|source| PreviewError::Write { path: dir.clone(), source })?;
     let log = dir.join(format!("{}.log", name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>()));
-    let out = std::fs::File::create(&log).map_err(|e| format!("Can't write {}: {e}", log.display()))?;
-    let err = out.try_clone().map_err(|e| e.to_string())?;
+    let out = std::fs::File::create(&log).map_err(|source| PreviewError::Write { path: log.clone(), source })?;
+    let err = out.try_clone().map_err(|source| PreviewError::Write { path: log.clone(), source })?;
     let mut cmd = std::process::Command::new(&plan.program);
     cmd.args(&plan.args).current_dir(&plan.cwd).envs(&plan.env).stdin(std::process::Stdio::null()).stdout(out).stderr(err);
     // Its own process group: stopping it stops what it started (a bundler's
@@ -330,7 +381,7 @@ pub fn start(root: &Path, name: &str, wait: Duration) -> Result<Running, String>
         cmd.process_group(0);
     }
     crate::sys::no_console_window(&mut cmd);
-    let child = cmd.spawn().map_err(|e| format!("Can't start `{}` in {}: {e}", plan.program, plan.cwd.display()))?;
+    let child = cmd.spawn().map_err(|source| PreviewError::Spawn { program: plan.program.clone(), cwd: plan.cwd.clone(), source })?;
     let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let running = Running { name: name.to_owned(), pid: child.id(), port: plan.port, url: plan.url, log, started };
     let mut all: Vec<Running> = running_except(root, name);
@@ -343,7 +394,7 @@ pub fn start(root: &Path, name: &str, wait: Duration) -> Result<Running, String>
                 break;
             }
             if !alive(running.pid) {
-                return Err(format!("`{name}` exited at once:\n{}", tail(&running.log, 20)));
+                return Err(PreviewError::ExitedAtOnce { name: name.to_owned(), log: tail(&running.log, 20) });
             }
             std::thread::sleep(Duration::from_millis(250));
         }
@@ -357,7 +408,7 @@ fn running_except(root: &Path, name: &str) -> Vec<Running> {
 
 /// Stops server `name` of `root` (and what it started). Ok(false) when it
 /// wasn't running.
-pub fn stop(root: &Path, name: &str) -> Result<bool, String> {
+pub fn stop(root: &Path, name: &str) -> Result<bool, PreviewError> {
     let all = running(root);
     let Some(server) = all.iter().find(|r| r.name == name) else { return Ok(false) };
     kill_tree(server.pid);
@@ -377,6 +428,7 @@ pub fn stop_all(root: &Path) -> usize {
 
 fn kill_tree(pid: u32) {
     #[cfg(unix)]
+    // SAFETY: `kill` takes no pointers; a stale pid just fails.
     unsafe {
         // The group it leads (process_group(0)), then itself.
         libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
@@ -399,11 +451,11 @@ pub fn tail(log: &Path, lines: usize) -> String {
 }
 
 /// Server `name`'s recent output.
-pub fn logs(root: &Path, name: &str, lines: usize) -> Result<String, String> {
+pub fn logs(root: &Path, name: &str, lines: usize) -> Result<String, PreviewError> {
     let log = state_dir(root).map(|d| d.join(format!("{}.log", name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect::<String>())));
     match log.filter(|l| l.is_file()) {
         Some(l) => Ok(tail(&l, lines)),
-        None => Err(format!("`{name}` hasn't run here")),
+        None => Err(PreviewError::NeverRan(name.to_owned())),
     }
 }
 
@@ -473,7 +525,8 @@ mod tests {
         assert!(stop(&root, "sleepy").unwrap());
         std::thread::sleep(Duration::from_millis(200));
         assert!(running(&root).is_empty());
-        assert!(start(&root, "nope", Duration::ZERO).unwrap_err().contains("sleepy"));
+        let unknown = start(&root, "nope", Duration::ZERO).unwrap_err();
+        assert!(matches!(&unknown, PreviewError::UnknownConfiguration { known, .. } if known == &["sleepy"]), "{unknown}");
         let _ = std::fs::remove_dir_all(state_dir(&root).unwrap());
         let _ = std::fs::remove_dir_all(&root);
     }
